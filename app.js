@@ -81,14 +81,24 @@
   // ---------------------------------------------------------------------------
 
   // Tiny two-arc live signal icon: two nested quarter-circle arcs opening
-  // toward the bottom-left, like the radio-wave glyph beside the reference
-  // board's arrival minutes.
+  // toward the bottom-left, drawn as stair-stepped pixel blocks on a 12x12
+  // grid to match the board's pixel type (like the reference radio-wave glyph).
   const SIGNAL_SVG =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">' +
-    '<g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round">' +
-    '<path d="M 4.5 5.5 A 15 15 0 0 1 19.5 20.5"/>' +
-    '<path d="M 4.5 11.5 A 9 9 0 0 1 13.5 20.5"/>' +
-    "</g></svg>";
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" ' +
+    'shape-rendering="crispEdges" aria-hidden="true">' +
+    rects(
+      [
+        // outer arc
+        [0, 0, 4, 1], [0, 1, 6, 1], [3, 2, 4, 1], [5, 3, 3, 1],
+        [6, 4, 3, 1], [7, 5, 3, 1], [8, 6, 3, 1], [9, 7, 3, 1],
+        [9, 8, 3, 1], [9, 9, 3, 1], [9, 10, 3, 1], [10, 11, 2, 1],
+        // inner arc
+        [0, 5, 3, 1], [0, 6, 4, 1], [2, 7, 3, 1], [4, 8, 2, 1],
+        [4, 9, 3, 1], [5, 10, 2, 1], [6, 11, 2, 1]
+      ],
+      "currentColor"
+    ) +
+    "</svg>";
 
   const depViews = streams.map((row, index) => {
     const el = document.createElement("div");

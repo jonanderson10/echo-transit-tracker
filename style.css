@@ -5,7 +5,7 @@
    Color code:
      yellow  route numbers, clock, current temp
      white   destinations
-     green   real-time arrival times + signal bars, LIVE dot
+     green   real-time arrival times + two-arc signal icon, LIVE dot
      amber   scheduled-only arrival times (timetable, no live vehicle)
      red     DUE now, offline
      sky     precipitation + weather graph                                        */
@@ -478,6 +478,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: visible;
+  shape-rendering: crispEdges;
 }
 
 .next-wrap .unit {
