@@ -147,7 +147,7 @@ Notes:
 The page is fully static. This copy is hosted on **GitHub Pages** from
 `main` of the public repo `jonanderson10/echo-transit-tracker`: just commit and
 push, and Pages rebuilds in under a minute. The OpenKiosk homepage on the Show
-points at that URL. On the Show, tap the circular-arrow refresh button in the
+points at that URL. On the Show, tap the rectangular **REFRESH** button in the
 bottom-right footer to reload immediately with cache-busted HTML, CSS and JS
 query URLs, so new deploys are picked up right away; otherwise OpenKiosk's
 auto-refresh reloads it every 30 minutes.
