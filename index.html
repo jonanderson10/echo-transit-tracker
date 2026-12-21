@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#04080b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Transit</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="board">
+    <header id="statusbar">
+      <div id="clock">
+        <span id="clock-time">--:--:-- --</span>
+        <span class="sep">&#183;</span>
+        <span id="clock-date">--- --</span>
+      </div>
+      <div id="weather" hidden>
+        <span id="weather-icon" aria-hidden="true"></span>
+        <span id="weather-f"></span>
+        <span id="weather-c"></span>
+      </div>
+    </header>
+
+    <section id="rows" aria-label="Upcoming bus arrivals"></section>
+
+    <footer id="footer">
+      <span id="live-dot" aria-hidden="true"></span>
+      <span id="live-label">CONNECTING</span>
+      <span class="sep" id="updated-sep" hidden>&#183;</span>
+      <span id="updated-label"></span>
+    </footer>
+  </main>
+
+  <noscript>This page needs JavaScript enabled.</noscript>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

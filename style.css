@@ -1,0 +1,233 @@
+/* Pixel-art transit board, sized for the Echo Show 8 (1280 x 800 landscape).
+   Everything scales from --u = min(1vw, 1.6vh), so it also fits other 16:10
+   screens and fills whatever the kiosk browser gives us. */
+
+@font-face {
+  font-family: "Pixolletta";
+  src: url("assets/Pixolletta8px.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --bg: #04080b;
+  --teal: #7fe9e0;
+  --teal-bright: #a8f7f0;
+  --teal-dim: #4d8f8c;
+  --teal-faint: #2a5357;
+  --amber: #f1d45a;
+  --red: #e05a60;
+  --u: min(1vw, 1.6vh);
+  --row-scale: 1;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+body {
+  font-family: "Pixolletta", "Courier New", monospace;
+  color: var(--teal);
+  cursor: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-font-smoothing: none;
+  font-kerning: none;
+}
+
+#board {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--u) * 2.20) calc(var(--u) * 2.90) calc(var(--u) * 1.65);
+  background:
+    radial-gradient(120% 95% at 50% 38%, rgba(16, 38, 42, 0.30) 0%, rgba(4, 8, 11, 0) 72%),
+    var(--bg);
+}
+
+/* ---------- top status bar ---------- */
+
+#statusbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--u) * 2);
+  font-size: calc(var(--u) * 1.78);
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#clock {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 0.62);
+  min-width: 0;
+}
+
+#clock-time { color: var(--amber); }
+#clock-date { color: var(--teal-dim); }
+
+.sep { color: var(--teal-faint); }
+
+#weather {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.48);
+  color: var(--amber);
+  flex: 0 0 auto;
+}
+
+#weather[hidden] { display: none; }
+
+#weather-icon {
+  display: inline-flex;
+  width: calc(var(--u) * 1.95);
+  height: calc(var(--u) * 1.95);
+}
+
+#weather-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+}
+
+#weather-f { letter-spacing: 0.01em; }
+#weather-c { color: var(--teal-dim); font-size: 0.88em; }
+
+/* ---------- arrivals ---------- */
+
+#rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  margin: calc(var(--u) * 1.2) 0 calc(var(--u) * 0.8);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.55);
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1;
+  font-size: calc(var(--u) * 4.05 * var(--row-scale));
+}
+
+.route {
+  flex: 0 0 calc(var(--u) * 6.3 * var(--row-scale));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.route-text {
+  color: var(--amber);
+  letter-spacing: 0.01em;
+}
+
+.route-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 4.55 * var(--row-scale));
+  height: calc(var(--u) * 4.55 * var(--row-scale));
+  border-radius: 50%;
+  background: var(--badge, #9c182f);
+  color: #f4fbfa;
+  font-size: 0.82em;
+  line-height: 1;
+  padding-bottom: 0.04em;
+}
+
+.dest {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--teal);
+  letter-spacing: 0.015em;
+}
+
+.times {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 2.15);
+}
+
+.time-next {
+  min-width: calc(var(--u) * 9.6 * var(--row-scale));
+  text-align: right;
+  color: var(--teal-bright);
+}
+
+.time-next .unit {
+  margin-left: 0.18em;
+  font-size: 0.60em;
+  color: var(--teal-dim);
+}
+
+.time-next.is-due .unit { display: none; }
+
+.time-later {
+  min-width: calc(var(--u) * 3.1 * var(--row-scale));
+  text-align: right;
+  font-size: 0.86em;
+  color: var(--teal-dim);
+}
+
+.time-later[hidden] { display: none; }
+
+/* ---------- footer ---------- */
+
+#footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.62);
+  min-height: calc(var(--u) * 1.4);
+  font-size: calc(var(--u) * 1.18);
+  line-height: 1;
+  color: var(--teal-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  letter-spacing: 0.03em;
+}
+
+#live-dot {
+  flex: 0 0 auto;
+  width: calc(var(--u) * 0.68);
+  height: calc(var(--u) * 0.68);
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 calc(var(--u) * 0.75) rgba(127, 233, 224, 0.45);
+}
+
+#live-label { color: var(--teal); }
+
+#board.offline #live-dot {
+  background: var(--red);
+  box-shadow: 0 0 calc(var(--u) * 0.75) rgba(224, 90, 96, 0.40);
+}
+
+#board.offline #live-label { color: #dd8a8e; }
+
+#footer .sep[hidden] { display: none; }
+#updated-label:empty { display: none; }
