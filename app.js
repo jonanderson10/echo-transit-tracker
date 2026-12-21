@@ -52,7 +52,6 @@
 
   const boardEl = $("board");
   const departuresEl = $("departures");
-  const locationLabelEl = $("location-label");
   const clockTimeEl = $("clock-time");
   const clockDateEl = $("clock-date");
   const liveLabelEl = $("live-label");
@@ -73,8 +72,6 @@
   const weatherAqiTagEl = $("weather-aqi-tag");
   const weatherUvEl = $("weather-uv");
   const weatherUvTagEl = $("weather-uv-tag");
-
-  if (cfg.locationLabel) locationLabelEl.textContent = String(cfg.locationLabel).toUpperCase();
 
   // Up to three rows are shown; keep full size for any configured stream count.
   document.documentElement.style.setProperty("--row-scale", "1");
@@ -119,7 +116,10 @@
     const unitEl = document.createElement("span");
     unitEl.className = "unit";
     unitEl.textContent = "min";
-    nextEl.append(nextNumEl, signalEl, unitEl);
+    const nextMainEl = document.createElement("span");
+    nextMainEl.className = "next-main";
+    nextMainEl.append(nextNumEl, signalEl);
+    nextEl.append(nextMainEl, unitEl);
 
     // Following buses for the same direction, as dimmer relative minutes.
     const laterEls = [];

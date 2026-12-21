@@ -346,8 +346,6 @@ body {
   flex: 0 0 auto;
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: calc(var(--u) * 1.5);
   margin-top: calc(var(--u) * 1.9);
   padding-bottom: calc(var(--u) * 0.58);
   border-bottom: 1px solid var(--line);
@@ -356,13 +354,6 @@ body {
   color: var(--gray);
   white-space: nowrap;
 }
-
-#location-label {
-  letter-spacing: 0.10em;
-  color: #7fa3ab;
-}
-
-#location-label:empty { display: none; }
 
 /* ---------- rolling departure rows ---------- */
 
@@ -411,16 +402,19 @@ body {
 }
 
 /* Fixed-width three-column ETA grid: next departure, following bus #1 and
-   following bus #2. Every row's columns start at the same x positions, and the
-   grid's right edge sits on the board's right content margin. Column widths
-   include the internal gaps: 1.15u after the next bus, 2.3u after following
-   bus #1 (a little extra breathing room before the 3rd number). */
+   following bus #2. The next departure cell is right-justified (so single-
+   and double-digit numbers align on their right edge next to "min", like the
+   reference board), while the two following times are left-justified on
+   fixed vertical lines. The grid's right edge lands on the board's right
+   content margin. Track widths include the internal right gaps: 1.4u after
+   the next cell, 2.2u after following bus #1. The live icon is out of flow
+   so it never shifts the unit or columns. */
 .eta {
-  flex: 0 0 calc(var(--u) * 30.05 * var(--row-scale));
+  flex: 0 0 calc(var(--u) * 28 * var(--row-scale));
   display: grid;
   grid-template-columns:
-    calc(var(--u) * 17.35 * var(--row-scale))
-    calc(var(--u) * 7.5 * var(--row-scale))
+    calc(var(--u) * 15.4 * var(--row-scale))
+    calc(var(--u) * 7.4 * var(--row-scale))
     calc(var(--u) * 5.2 * var(--row-scale));
   align-items: baseline;
 }
@@ -430,13 +424,22 @@ body {
   gap: calc(var(--u) * 1.05 * var(--row-scale));
 }
 
-/* Next departure: big minutes + superscript two-arc live icon + "min" */
+/* Next departure cell: big minutes + superscript two-arc live icon + "min",
+   right-justified within the fixed first column. */
 .next-wrap {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: calc(var(--u) * 0.2 * var(--row-scale));
+  padding-right: calc(var(--u) * 1.4 * var(--row-scale));
   color: var(--green);
   text-shadow: 0 0 0.35em rgba(105, 240, 160, 0.26);
+}
+
+.next-main {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
 }
 
 .next-num {
@@ -454,14 +457,16 @@ body {
   text-shadow: 0 0 0.4em rgba(255, 118, 111, 0.34);
 }
 
-/* Tiny two-arc realtime icon. Hidden for timetable-only arrivals. */
+/* Tiny two-arc realtime icon, superscript to the right of the big number.
+   Absolutely positioned so showing/hiding it never shifts "min" or the later
+   columns. Hidden for timetable-only arrivals. */
 .signal {
-  align-self: flex-start;
-  display: inline-block;
-  flex: 0 0 auto;
+  position: absolute;
+  left: calc(100% + var(--u) * 0.15 * var(--row-scale));
+  top: calc(var(--u) * -0.4 * var(--row-scale));
+  display: block;
   width: calc(var(--u) * 2.05 * var(--row-scale));
   height: calc(var(--u) * 2.05 * var(--row-scale));
-  margin-top: calc(var(--u) * -0.4 * var(--row-scale));
   color: var(--green);
   filter: drop-shadow(0 0 0.28u rgba(105, 240, 160, 0.4));
 }
@@ -495,6 +500,13 @@ body {
 
 .later[hidden] { display: none; }
 
+.later-2 {
+  padding-right: calc(var(--u) * 2.2 * var(--row-scale));
+  text-align: left;
+}
+
+.later-3 { text-align: left; }
+
 .later-2.is-rt    { color: #48c98a; text-shadow: 0 0 0.22em rgba(105, 240, 160, 0.16); }
 .later-3.is-rt    { color: #2f8a64; }
 .later-4.is-rt    { color: #276c50; }
@@ -505,9 +517,15 @@ body {
 .dep.is-empty .route,
 .dep.is-empty .dest { opacity: 0.45; }
 
-.dep.is-empty .next-wrap { color: var(--gray-dim); text-shadow: none; }
+.dep.is-empty .next-wrap {
+  padding-right: 0;
+  color: var(--gray-dim);
+  text-shadow: none;
+}
 
 .dep.is-empty .later-2 {
+  padding-right: 0;
+  text-align: left;
   font-size: 0.4em;
   letter-spacing: 0.1em;
   color: var(--gray-dim);

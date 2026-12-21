@@ -35,9 +35,6 @@ window.TRANSIT_CONFIG = {
   // Browser/page title only; not drawn on the board.
   title: "Queen Anne Transit",
 
-  // Station label shown above the departure rows.
-  locationLabel: "Boston St & Queen Anne Ave N",
-
   // "arrival" or "departure"
   timeMode: "arrival",
 

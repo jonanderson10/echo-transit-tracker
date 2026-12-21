@@ -20,9 +20,10 @@ directions** at the four stops the user tracks:
 The **three streams with the soonest next bus** are shown as rows, ordered by
 next arrival and reordering as buses pass (the 4th is hidden until its next bus
 moves into the top three). Each row shows its **next bus big** as relative
-minutes — no absolute clock time — laid out in a three-column ETA grid (next
-bus, then the two following buses) so every row's numbers line up vertically
-and the last column ends on the board's right margin. A tiny **two-arc signal icon** sits
+minutes — no absolute clock time — laid out in a three-column ETA grid: the
+next-departure cell is right-justified (digits align next to `min`), and the
+two following buses are left-justified on fixed vertical lines. Columns line up
+on every row and the grid ends on the board's right margin. A tiny **two-arc signal icon** sits
 at the top-right of the number **only when that arrival is based on live
 vehicle data** (no icon for timetable-only). After it, the **following two
 buses for that same route + direction** appear as relative-minute numbers in
