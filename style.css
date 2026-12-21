@@ -348,7 +348,7 @@ body {
   align-items: baseline;
   justify-content: space-between;
   gap: calc(var(--u) * 1.5);
-  margin-top: calc(var(--u) * 0.95);
+  margin-top: calc(var(--u) * 1.9);
   padding-bottom: calc(var(--u) * 0.58);
   border-bottom: 1px solid var(--line);
   font-size: calc(var(--u) * 1.52);
