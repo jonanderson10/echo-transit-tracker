@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#04080b">
+  <meta name="theme-color" content="#04090c">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Transit</title>
   <link rel="stylesheet" href="style.css">
@@ -11,19 +11,46 @@
 <body>
   <main id="board">
     <header id="statusbar">
-      <div id="clock">
-        <span id="clock-time">--:--:-- --</span>
-        <span class="sep">&#183;</span>
-        <span id="clock-date">--- --</span>
+      <div id="clock-block">
+        <div id="clock-time">--:--:-- --</div>
+        <div id="clock-date">--- --</div>
       </div>
-      <div id="weather" hidden>
-        <span id="weather-icon" aria-hidden="true"></span>
-        <span id="weather-f"></span>
-        <span id="weather-c"></span>
-      </div>
+
+      <section id="weather" aria-label="Weather" hidden>
+        <div class="weather-now">
+          <div class="weather-now-top">
+            <span id="weather-icon" aria-hidden="true"></span>
+            <div class="weather-tempcol">
+              <div class="weather-temp">
+                <span id="weather-f"></span>
+                <span id="weather-c"></span>
+              </div>
+              <div id="weather-cond"></div>
+            </div>
+          </div>
+          <div class="weather-hilo">
+            <span class="hilo hilo-hi"><span class="hilo-k">H</span><span id="weather-high"></span></span>
+            <span class="hilo hilo-lo"><span class="hilo-k">L</span><span id="weather-low"></span></span>
+            <span id="weather-feels" class="feels" hidden></span>
+          </div>
+        </div>
+        <div class="weather-rain">
+          <div class="rain-head">
+            <span class="precip-label">PRECIP TODAY</span>
+            <span id="weather-precip"></span>
+          </div>
+          <span id="rain-graph"></span>
+          <span id="rain-summary"></span>
+        </div>
+      </section>
     </header>
 
-    <section id="rows" aria-label="Upcoming bus arrivals"></section>
+    <div id="departures-head">
+      <span class="head-title">NEXT DEPARTURES</span>
+      <span id="location-label"></span>
+    </div>
+
+    <section id="departures" aria-label="Next departures"></section>
 
     <footer id="footer">
       <span id="live-dot" aria-hidden="true"></span>

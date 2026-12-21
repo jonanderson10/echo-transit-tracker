@@ -3,9 +3,17 @@
  * -------------------------
  * Reads window.TRANSIT_CONFIG from config.js.
  *
+ * Rolling departure board: every route+direction listed in cfg.rows feeds a
+ * single pool of upcoming trips; the soonest `departuresShown` are displayed
+ * (subway-board style, both directions, nothing pinned to a fixed row).
+ *
  * Live arrivals come from the Eastside Urbanism Transit Tracker API:
- *   GET https://tt.horner.tj/schedule/{routeId,stopId;...}?limit=N
+ *   GET https://tt.horner.tj/schedule/{routeId,stopId;...}?limit=10
  * That endpoint is CORS-enabled, so this page needs no server or API key.
+ *
+ * Weather comes from Open-Meteo (also CORS-enabled, no API key): current
+ * conditions, high/low, feels-like, today's precipitation total, and an
+ * hourly precipitation-probability chart for the day.
  */
 (() => {
   "use strict";
@@ -14,8 +22,9 @@
     {
       apiBase: "https://tt.horner.tj",
       title: "Transit",
+      locationLabel: "",
       timeMode: "arrival",
-      timesShown: 3,
+      departuresShown: 3,
       refreshSeconds: 20,
       weather: { enabled: false },
       rows: []
@@ -23,87 +32,103 @@
     window.TRANSIT_CONFIG || {}
   );
 
-  const rows = Array.isArray(cfg.rows) ? cfg.rows.filter(Boolean) : [];
-  const timesShown = Math.max(1, Math.min(6, Math.floor(Number(cfg.timesShown) || 3)));
+  const streams = Array.isArray(cfg.rows) ? cfg.rows.filter(Boolean) : [];
+  const departuresShown = Math.max(
+    1,
+    Math.min(6, Math.floor(Number(cfg.departuresShown != null ? cfg.departuresShown : cfg.timesShown) || 3))
+  );
   const refreshMs = Math.max(8, Number(cfg.refreshSeconds) || 20) * 1000;
   const apiBase = String(cfg.apiBase || "https://tt.horner.tj").replace(/\/+$/, "");
   const timeMode = cfg.timeMode === "departure" ? "departure" : "arrival";
 
   document.title = cfg.title || "Transit";
 
-  const boardEl = document.getElementById("board");
-  const rowsEl = document.getElementById("rows");
-  const clockTimeEl = document.getElementById("clock-time");
-  const clockDateEl = document.getElementById("clock-date");
-  const liveLabelEl = document.getElementById("live-label");
-  const updatedLabelEl = document.getElementById("updated-label");
-  const updatedSepEl = document.getElementById("updated-sep");
-  const weatherEl = document.getElementById("weather");
-  const weatherIconEl = document.getElementById("weather-icon");
-  const weatherFEl = document.getElementById("weather-f");
-  const weatherCEl = document.getElementById("weather-c");
+  const $ = (id) => document.getElementById(id);
 
-  // Rows shrink when there are more than 3 so everything fits on 1280x800.
+  const boardEl = $("board");
+  const departuresEl = $("departures");
+  const locationLabelEl = $("location-label");
+  const clockTimeEl = $("clock-time");
+  const clockDateEl = $("clock-date");
+  const liveLabelEl = $("live-label");
+  const updatedLabelEl = $("updated-label");
+  const updatedSepEl = $("updated-sep");
+  const weatherEl = $("weather");
+  const weatherIconEl = $("weather-icon");
+  const weatherFEl = $("weather-f");
+  const weatherCEl = $("weather-c");
+  const weatherCondEl = $("weather-cond");
+  const weatherHighEl = $("weather-high");
+  const weatherLowEl = $("weather-low");
+  const weatherFeelsEl = $("weather-feels");
+  const weatherPrecipEl = $("weather-precip");
+  const rainSummaryEl = $("rain-summary");
+  const rainGraphEl = $("rain-graph");
+
+  if (cfg.locationLabel) locationLabelEl.textContent = String(cfg.locationLabel).toUpperCase();
+
+  // Rows shrink a little only if someone configures more than 3 departures.
   document.documentElement.style.setProperty(
     "--row-scale",
-    Math.min(1, 3.15 / Math.max(1, rows.length)).toFixed(3)
+    Math.min(1, 3 / Math.max(3, departuresShown)).toFixed(3)
   );
 
   // ---------------------------------------------------------------------------
   // DOM setup
   // ---------------------------------------------------------------------------
 
-  const rowViews = rows.map((row) => {
+  const depViews = [];
+  for (let i = 0; i < departuresShown; i++) {
     const el = document.createElement("div");
-    el.className = "row";
+    el.className = "dep";
 
-    const routeEl = document.createElement("div");
+    const routeEl = document.createElement("span");
     routeEl.className = "route";
 
-    const destEl = document.createElement("div");
+    const destEl = document.createElement("span");
     destEl.className = "dest";
 
-    const timesEl = document.createElement("div");
-    timesEl.className = "times";
+    const etaEl = document.createElement("span");
+    etaEl.className = "eta";
+
+    const signalEl = document.createElement("span");
+    signalEl.className = "signal";
+    signalEl.setAttribute("aria-hidden", "true");
+    for (let b = 0; b < 4; b++) signalEl.appendChild(document.createElement("i"));
 
     const nextEl = document.createElement("span");
     nextEl.className = "time-next";
     const nextNumEl = document.createElement("span");
     nextNumEl.className = "next-num";
-    nextNumEl.textContent = "--";
-    const nextUnitEl = document.createElement("span");
-    nextUnitEl.className = "unit";
-    nextUnitEl.textContent = "min";
-    nextEl.append(nextNumEl, nextUnitEl);
-    timesEl.appendChild(nextEl);
+    const unitEl = document.createElement("span");
+    unitEl.className = "unit";
+    unitEl.textContent = "min";
+    nextEl.append(nextNumEl, unitEl);
 
-    const laterEls = [];
-    for (let i = 1; i < timesShown; i++) {
-      const laterEl = document.createElement("span");
-      laterEl.className = "time-later";
-      laterEl.hidden = true;
-      timesEl.appendChild(laterEl);
-      laterEls.push(laterEl);
-    }
+    const clockEl = document.createElement("span");
+    clockEl.className = "dep-time";
 
-    el.append(routeEl, destEl, timesEl);
-    rowsEl.appendChild(el);
+    etaEl.append(signalEl, nextEl, clockEl);
+    el.append(routeEl, destEl, etaEl);
+    departuresEl.appendChild(el);
 
-    return { el, routeEl, destEl, nextEl, nextNumEl, nextUnitEl, laterEls, routeSig: "" };
-  });
+    depViews.push({ el, routeEl, destEl, nextEl, nextNumEl, unitEl, clockEl, sig: "" });
+  }
 
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const pad2 = (n) => String(n).padStart(2, "0");
 
-  function formatHM(date) {
+  function formatTime12(tsSeconds) {
+    const date = new Date(tsSeconds * 1000);
     let h = date.getHours();
-    const m = pad2(date.getMinutes());
+    const ampm = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;
-    return `${h}:${m}`;
+    return `${h}:${pad2(date.getMinutes())} ${ampm}`;
   }
 
   function pairKey(row) {
@@ -114,7 +139,7 @@
   function tripTime(trip) {
     const primary = timeMode === "departure" ? trip.departureTime : trip.arrivalTime;
     const fallback = timeMode === "departure" ? trip.arrivalTime : trip.departureTime;
-    const value = Number(primary ?? fallback);
+    const value = Number(primary != null ? primary : fallback);
     return Number.isFinite(value) ? value : 0;
   }
 
@@ -141,99 +166,124 @@
     const ampm = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;
     clockTimeEl.textContent = `${h}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} ${ampm}`;
-    clockDateEl.textContent = `${MONTHS[now.getMonth()]} ${now.getDate()}`;
+    clockDateEl.textContent = `${WEEKDAYS[now.getDay()]} \u00b7 ${MONTHS[now.getMonth()]} ${now.getDate()}`;
   }
 
   // ---------------------------------------------------------------------------
-  // Arrival rendering
+  // Rolling departures
   // ---------------------------------------------------------------------------
 
-  let tripsByRow = rows.map(() => []);
+  let rawTrips = [];
   let loadedOnce = false;
   let lastUpdate = null;
   let lastError = false;
 
-  function renderRoute(views, row, trip) {
-    const label = row.routeLabel || shortRouteName(trip && trip.routeName) || "?";
-    const color =
-      normalizeColor(row.routeColor) ||
-      normalizeColor(trip && trip.routeColor) ||
-      (row.badge ? "#9c182f" : "#f1d45a");
+  const streamMatchers = streams.map((row) => ({
+    row,
+    needle: row.headsignIncludes ? String(row.headsignIncludes).toLowerCase() : ""
+  }));
 
-    const sig = `${label}|${color}|${row.badge ? "b" : "t"}`;
-    if (views.routeSig === sig) return;
-    views.routeSig = sig;
-
-    views.routeEl.textContent = "";
-    const span = document.createElement("span");
-    if (row.badge) {
-      span.className = "route-badge";
-      span.style.background = color;
-    } else {
-      span.className = "route-text";
-      if (row.routeColor || (trip && trip.routeColor)) span.style.color = color;
+  function findStream(trip) {
+    for (const m of streamMatchers) {
+      const row = m.row;
+      if (trip.routeId !== row.routeId || trip.stopId !== row.stopId) continue;
+      if (m.needle && !String(trip.headsign || "").toLowerCase().includes(m.needle)) continue;
+      return row;
     }
-    span.textContent = label;
-    views.routeEl.appendChild(span);
+    return null;
   }
 
-  function renderTimes() {
+  function upcomingDepartures() {
+    const seen = new Set();
+    const out = [];
+    for (const trip of rawTrips) {
+      const t = tripTime(trip);
+      if (!(t > 0)) continue;
+      const stream = findStream(trip);
+      if (!stream) continue;
+      if (trip.tripId) {
+        if (seen.has(trip.tripId)) continue;
+        seen.add(trip.tripId);
+      }
+      out.push({ trip, stream, t });
+    }
+    out.sort((a, b) => a.t - b.t);
+    return out;
+  }
+
+  function emptyMessage() {
+    if (!loadedOnce && !lastError) return "CONNECTING...";
+    if (!loadedOnce && lastError) return "LIVE ARRIVALS UNAVAILABLE";
+    return "NO MORE DEPARTURES";
+  }
+
+  function renderDepartures() {
     const nowMs = Date.now();
     const nowSec = nowMs / 1000;
+    const upcoming = upcomingDepartures().filter((d) => d.t >= nowSec - 45);
+    const shown = upcoming.slice(0, departuresShown);
 
-    rows.forEach((row, index) => {
-      const views = rowViews[index];
-      const filtered = tripsByRow[index] || [];
-      const upcoming = filtered.filter((trip) => tripTime(trip) >= nowSec - 60);
-      const shown = upcoming.slice(0, timesShown);
-      const first = shown[0];
-
-      if (!first) {
-        views.nextNumEl.textContent = loadedOnce ? "--" : "..";
-        views.nextUnitEl.hidden = true;
-        views.nextEl.classList.remove("is-due");
-        views.laterEls.forEach((el) => (el.hidden = true));
-        views.destEl.textContent = row.label || "";
-        renderRoute(views, row, null);
+    depViews.forEach((views, i) => {
+      const item = shown[i];
+      if (!item) {
+        views.el.classList.add("is-empty");
+        views.el.classList.remove("is-live", "is-sched", "is-due");
+        views.routeEl.textContent = "";
+        views.destEl.textContent = i === 0 ? emptyMessage() : "";
+        views.nextNumEl.textContent = "";
+        views.unitEl.hidden = true;
+        views.clockEl.textContent = "";
+        views.el.removeAttribute("aria-label");
         return;
       }
 
-      const firstMins = Math.floor((tripTime(first) * 1000 - nowMs) / 60000);
-      if (firstMins <= 0) {
-        views.nextNumEl.textContent = "DUE";
-        views.nextUnitEl.hidden = true;
-        views.nextEl.classList.add("is-due");
-      } else {
-        views.nextNumEl.textContent = String(firstMins);
-        views.nextUnitEl.hidden = false;
-        views.nextEl.classList.remove("is-due");
+      const { trip, stream, t } = item;
+      const live = !!trip.isRealtime;
+      const mins = Math.floor((t * 1000 - nowMs) / 60000);
+      const due = mins <= 0;
+
+      views.el.classList.remove("is-empty");
+      views.el.classList.toggle("is-live", live);
+      views.el.classList.toggle("is-sched", !live);
+      views.el.classList.toggle("is-due", due);
+
+      const label = stream.routeLabel || shortRouteName(trip.routeName) || "?";
+      const color = normalizeColor(stream.routeColor) || normalizeColor(trip.routeColor) || "#f6c945";
+      const sig = `${label}|${color}`;
+      if (views.sig !== sig) {
+        views.sig = sig;
+        views.routeEl.textContent = label;
+        views.routeEl.style.color = color;
       }
 
-      views.destEl.textContent = row.label || first.headsign || row.stopName || "";
-      renderRoute(views, row, first);
+      const dest = stream.label || trip.headsign || trip.stopName || "";
+      views.destEl.textContent = dest;
 
-      views.laterEls.forEach((el, i) => {
-        const trip = shown[i + 1];
-        if (!trip) {
-          el.hidden = true;
-          return;
-        }
-        const mins = Math.max(0, Math.floor((tripTime(trip) * 1000 - nowMs) / 60000));
-        el.textContent = String(mins);
-        el.hidden = false;
-      });
+      if (due) {
+        views.nextNumEl.textContent = "DUE";
+        views.unitEl.hidden = true;
+      } else {
+        views.nextNumEl.textContent = String(mins);
+        views.unitEl.hidden = false;
+      }
+      views.clockEl.textContent = formatTime12(t);
+      views.el.setAttribute(
+        "aria-label",
+        `Route ${label} to ${dest}, ${due ? "due now" : mins + (mins === 1 ? " minute" : " minutes")}, ${live ? "real-time" : "scheduled"}`
+      );
     });
   }
 
   function renderStatus() {
     boardEl.classList.toggle("offline", lastError);
-
     if (lastError) {
       liveLabelEl.textContent = "OFFLINE";
-      updatedLabelEl.textContent = lastUpdate ? `LAST UPDATED ${formatHM(lastUpdate)}` : "RETRYING";
+      updatedLabelEl.textContent = lastUpdate
+        ? `LAST UPDATED ${formatTime12(lastUpdate.getTime() / 1000)}`
+        : "RETRYING";
     } else if (lastUpdate) {
       liveLabelEl.textContent = "LIVE";
-      updatedLabelEl.textContent = `UPDATED ${formatHM(lastUpdate)}`;
+      updatedLabelEl.textContent = `UPDATED ${formatTime12(lastUpdate.getTime() / 1000)}`;
     } else {
       liveLabelEl.textContent = "CONNECTING";
       updatedLabelEl.textContent = "";
@@ -242,16 +292,14 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Live schedule
+  // Live schedule (one request for every route+direction stream)
   // ---------------------------------------------------------------------------
 
   let scheduleInFlight = false;
 
   async function loadSchedule() {
-    if (scheduleInFlight || !rows.length) return;
-    const pairs = Array.from(
-      new Set(rows.map(pairKey).filter(Boolean))
-    ).join(";");
+    if (scheduleInFlight || !streams.length) return;
+    const pairs = Array.from(new Set(streams.map(pairKey).filter(Boolean))).join(";");
     if (!pairs) {
       lastError = true;
       renderStatus();
@@ -259,37 +307,19 @@
     }
 
     scheduleInFlight = true;
-    const limit = Math.min(100, Math.max(timesShown, rows.length * timesShown * 4));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
 
     try {
-      const res = await fetch(`${apiBase}/schedule/${pairs}?limit=${limit}`, {
+      // The public API caps `limit` at 10 trips per request; the 10 soonest
+      // across all streams is plenty to fill a 3-departure board.
+      const res = await fetch(`${apiBase}/schedule/${pairs}?limit=10`, {
         cache: "no-store",
         signal: controller.signal
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const trips = Array.isArray(data && data.trips) ? data.trips : [];
-
-      tripsByRow = rows.map((row) => {
-        if (!row.routeId || !row.stopId) return [];
-        const needle = row.headsignIncludes
-          ? String(row.headsignIncludes).toLowerCase()
-          : "";
-        const seen = new Set();
-        return trips
-          .filter((trip) => {
-            if (trip.routeId !== row.routeId || trip.stopId !== row.stopId) return false;
-            if (needle && !String(trip.headsign || "").toLowerCase().includes(needle)) return false;
-            if (trip.tripId) {
-              if (seen.has(trip.tripId)) return false;
-              seen.add(trip.tripId);
-            }
-            return tripTime(trip) > 0;
-          })
-          .sort((a, b) => tripTime(a) - tripTime(b));
-      });
+      rawTrips = Array.isArray(data && data.trips) ? data.trips : [];
 
       loadedOnce = true;
       lastUpdate = new Date();
@@ -300,7 +330,7 @@
     } finally {
       clearTimeout(timer);
       scheduleInFlight = false;
-      renderTimes();
+      renderDepartures();
       renderStatus();
     }
   }
@@ -318,74 +348,268 @@
   let weatherInFlight = false;
   let weatherFetchedAt = 0;
 
-  function rects(list, fill) {
-    return list.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`).join("");
+  const WMO = {
+    0: ["CLEAR", "clear", "clear"],
+    1: ["MAINLY CLEAR", "clear", "clear"],
+    2: ["PARTLY CLOUDY", "cloud", "partly"],
+    3: ["OVERCAST", "cloud", "cloud"],
+    45: ["FOG", "fog", "fog"],
+    48: ["FREEZING FOG", "fog", "fog"],
+    51: ["LIGHT DRIZZLE", "rain", "drizzle"],
+    53: ["DRIZZLE", "rain", "drizzle"],
+    55: ["HEAVY DRIZZLE", "rain", "drizzle"],
+    56: ["FRZ DRIZZLE", "rain", "drizzle"],
+    57: ["FRZ DRIZZLE", "rain", "drizzle"],
+    61: ["LIGHT RAIN", "rain", "rain"],
+    63: ["RAIN", "rain", "rain"],
+    65: ["HEAVY RAIN", "rain", "rain"],
+    66: ["FRZ RAIN", "rain", "rain"],
+    67: ["FRZ RAIN", "rain", "rain"],
+    71: ["LIGHT SNOW", "snow", "snow"],
+    73: ["SNOW", "snow", "snow"],
+    75: ["HEAVY SNOW", "snow", "snow"],
+    77: ["SNOW GRAINS", "snow", "snow"],
+    80: ["LIGHT SHOWERS", "rain", "showers"],
+    81: ["SHOWERS", "rain", "showers"],
+    82: ["HEAVY SHOWERS", "rain", "showers"],
+    85: ["SNOW SHOWERS", "snow", "snow"],
+    86: ["HEAVY SNOW", "snow", "snow"],
+    95: ["THUNDERSTORM", "storm", "storm"],
+    96: ["STORM + HAIL", "storm", "storm"],
+    99: ["STORM + HAIL", "storm", "storm"]
+  };
+
+  function weatherMeta(code) {
+    const c = Number(code);
+    if (WMO[c]) return { label: WMO[c][0], kind: WMO[c][1], icon: WMO[c][2] };
+    if (c >= 95) return { label: "THUNDERSTORM", kind: "storm", icon: "storm" };
+    if (c >= 80) return { label: "SHOWERS", kind: "rain", icon: "showers" };
+    if (c >= 70) return { label: "SNOW", kind: "snow", icon: "snow" };
+    if (c >= 60) return { label: "RAIN", kind: "rain", icon: "rain" };
+    if (c >= 50) return { label: "DRIZZLE", kind: "rain", icon: "drizzle" };
+    if (c === 45 || c === 48) return { label: "FOG", kind: "fog", icon: "fog" };
+    return { label: "CLOUDY", kind: "cloud", icon: "cloud" };
   }
 
+  function rects(list, fill) {
+    return list
+      .map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`)
+      .join("");
+  }
+
+  function shift(list, dx, dy) {
+    return list.map(([x, y, w, h]) => [x + dx, y + dy, w, h]);
+  }
+
+  // 16 x 16 pixel-art weather icons.
   function weatherSvg(code, isDay) {
-    const sun = "#f1d45a";
-    const cloud = "#a5d8d4";
-    const rain = "#7fe9e0";
-    const snow = "#e8fbf9";
-    const bolt = "#f1d45a";
-    const night = "#b9dfe8";
-
-    const c = Number(code);
+    const meta = weatherMeta(code);
     const isNight = Number(isDay) === 0;
-    const clear = c === 0 || c === 1;
-    const cloudOnly = c === 2 || c === 3 || c === 45 || c === 48;
-    const rainy = (c >= 51 && c <= 67) || (c >= 80 && c <= 82);
-    const snowy = (c >= 71 && c <= 77) || c === 85 || c === 86;
-    const storm = c >= 95;
+    const C = {
+      sun: "#f6c945", moon: "#cfe6f5", star: "#f6c945",
+      cloud: "#a9cbd6", cloudHi: "#d6ecf1", cloudShade: "#6f97a5",
+      rain: "#6fd0f7", snow: "#f4fbff", bolt: "#f6c945", fog: "#8fb3bd"
+    };
 
-    const cloudRects = [
-      [5, 3, 5, 1], [3, 4, 9, 1], [2, 5, 12, 1], [1, 6, 14, 1],
-      [1, 7, 14, 1], [1, 8, 14, 1], [2, 9, 12, 1]
+    const cloud = [[5, 3, 5, 1], [3, 4, 9, 1], [2, 5, 12, 1], [1, 6, 14, 1], [1, 7, 14, 1], [1, 8, 14, 1], [2, 9, 12, 1]];
+    const cloudHi = [[5, 3, 4, 1], [3, 4, 3, 1], [2, 5, 2, 1]];
+    const cloudUp = shift(cloud, 0, -2);
+    const cloudHiUp = shift(cloudHi, 0, -2);
+
+    const sun = [
+      [6, 4, 4, 1], [5, 5, 6, 1], [4, 6, 8, 1], [4, 7, 8, 1], [4, 8, 8, 1], [4, 9, 8, 1], [5, 10, 6, 1], [6, 11, 4, 1],
+      [7, 1, 2, 1], [7, 14, 2, 1], [1, 7, 2, 1], [13, 7, 2, 1],
+      [3, 3, 2, 1], [11, 3, 2, 1], [3, 12, 2, 1], [11, 12, 2, 1]
     ];
-    const sunRects = [
-      [6, 5, 4, 1], [4, 6, 8, 1], [4, 7, 8, 1], [4, 8, 8, 1],
-      [4, 9, 8, 1], [6, 10, 4, 1],
-      [7, 1, 2, 1], [7, 14, 2, 1], [1, 7, 1, 2], [14, 7, 1, 2],
-      [3, 3, 1, 1], [12, 3, 1, 1], [3, 12, 1, 1], [12, 12, 1, 1]
+    const moon = [
+      [7, 2, 4, 1], [5, 3, 3, 1], [4, 4, 2, 1], [3, 5, 2, 1], [3, 6, 1, 1],
+      [3, 7, 1, 2], [3, 9, 1, 1], [4, 10, 2, 1], [5, 11, 2, 1], [7, 12, 4, 1], [9, 12, 2, 1]
     ];
-    const moonRects = [
-      [6, 2, 5, 1], [4, 3, 3, 1], [3, 4, 2, 1], [2, 5, 2, 1],
-      [2, 6, 1, 1], [2, 7, 1, 2], [2, 9, 1, 1], [2, 10, 2, 1],
-      [3, 11, 2, 1], [4, 12, 3, 1], [6, 13, 5, 1]
-    ];
+    const stars = [[12, 2, 2, 1], [11, 3, 1, 1], [13, 4, 1, 1], [2, 2, 1, 1]];
+
+    const smallCloud = [[8, 5, 4, 1], [6, 6, 7, 1], [5, 7, 9, 1], [4, 8, 11, 1], [4, 9, 11, 1], [5, 10, 9, 1]];
+    const smallCloudHi = [[8, 5, 3, 1], [6, 6, 3, 1]];
+    const smallSun = [[2, 1, 4, 1], [1, 2, 6, 1], [1, 3, 6, 1], [1, 4, 6, 1], [2, 5, 4, 1]];
+    const smallSunRays = [[4, 0, 2, 1], [0, 2, 1, 4], [7, 2, 1, 2], [4, 6, 2, 1]];
+    const smallMoon = [[3, 1, 3, 1], [2, 2, 2, 1], [1, 3, 2, 1], [1, 4, 1, 1], [1, 5, 1, 2], [2, 7, 2, 1], [4, 8, 2, 1]];
+
+    const drops = [[4, 11, 1, 2], [8, 12, 1, 2], [12, 11, 1, 2]];
+    const dropsHeavy = [[3, 11, 1, 3], [7, 12, 1, 3], [11, 11, 1, 3], [13, 13, 1, 2]];
+    const drizzle = [[4, 10, 1, 1], [8, 11, 1, 1], [12, 10, 1, 1], [6, 12, 1, 1], [10, 12, 1, 1]];
+    const flakes = [[4, 11, 1, 1], [8, 12, 1, 1], [12, 11, 1, 1], [6, 13, 1, 1], [10, 14, 1, 1]];
+    const bolt = [[8, 8, 3, 1], [8, 9, 2, 1], [7, 10, 2, 1], [8, 11, 1, 1], [7, 12, 2, 1], [7, 13, 2, 1], [6, 14, 2, 1]];
+    const fogLines = [[2, 11, 12, 1], [4, 13, 9, 1], [1, 15, 12, 1]];
+
     let body = "";
-
-    if (clear) {
-      body = isNight ? rects(moonRects, night) : rects(sunRects, sun);
-    } else if (cloudOnly) {
-      body = rects(cloudRects, cloud);
-    } else if (snowy) {
-      const cloudUp = cloudRects.map(([x, y, w, h]) => [x, y - 1, w, h]);
-      const flakes = [[4, 12, 1, 1], [8, 13, 1, 1], [12, 12, 1, 1], [6, 14, 1, 1], [10, 14, 1, 1]];
-      body = rects(cloudUp, cloud) + rects(flakes, snow);
-    } else if (storm) {
-      const cloudUp = cloudRects.map(([x, y, w, h]) => [x, y - 1, w, h]);
-      const flashes = [[8, 10, 2, 1], [7, 11, 2, 1], [7, 12, 2, 1], [9, 13, 1, 1], [8, 14, 1, 1]];
-      body = rects(cloudUp, cloud) + rects(flashes, bolt);
-    } else if (rainy) {
-      const cloudUp = cloudRects.map(([x, y, w, h]) => [x, y - 1, w, h]);
-      const drops = [[4, 12, 1, 2], [8, 12, 1, 2], [12, 12, 1, 2]];
-      body = rects(cloudUp, cloud) + rects(drops, rain);
-    } else {
-      body = rects(cloudRects, cloud);
+    switch (meta.icon) {
+      case "clear":
+        body = isNight ? rects(moon, C.moon) + rects(stars, C.star) : rects(sun, C.sun);
+        break;
+      case "partly":
+        body = isNight
+          ? rects(smallMoon, C.moon) + rects(shift(smallCloud, 0, 2), C.cloud) + rects(shift(smallCloudHi, 0, 2), C.cloudHi)
+          : rects(smallSunRays, C.sun) + rects(smallSun, C.sun) +
+            rects(shift(smallCloud, 0, 2), C.cloud) + rects(shift(smallCloudHi, 0, 2), C.cloudHi);
+        break;
+      case "cloud":
+        body = rects(shift(smallCloud, -1, -3), C.cloudShade) + rects(smallCloud, C.cloud) + rects(smallCloudHi, C.cloudHi);
+        break;
+      case "fog":
+        body = rects(shift(cloud, 0, -1), C.cloud) + rects(shift(cloudHi, 0, -1), C.cloudHi) + rects(fogLines, C.fog);
+        break;
+      case "drizzle":
+        body = rects(cloudUp, C.cloud) + rects(cloudHiUp, C.cloudHi) + rects(drizzle, C.rain);
+        break;
+      case "snow":
+        body = rects(cloudUp, C.cloud) + rects(cloudHiUp, C.cloudHi) + rects(flakes, C.snow);
+        break;
+      case "storm":
+        body = rects(cloudUp, C.cloud) + rects(cloudHiUp, C.cloudHi) + rects(bolt, C.bolt) +
+          rects([[3, 10, 1, 2], [12, 10, 1, 2]], C.rain);
+        break;
+      case "rain":
+      case "showers":
+      default:
+        body = rects(cloudUp, C.cloud) + rects(cloudHiUp, C.cloudHi) +
+          rects(meta.icon === "showers" ? dropsHeavy.slice(0, 3) : drops, C.rain);
+        break;
     }
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true">${body}</svg>`;
   }
 
+  function numberAt(arr, index) {
+    if (!Array.isArray(arr)) return NaN;
+    const v = Number(arr[index]);
+    return Number.isFinite(v) ? v : NaN;
+  }
+
+  function fmtHourLabel(h) {
+    const hour = ((h % 24) + 24) % 24;
+    const suffix = hour < 12 ? "A" : "P";
+    return `${hour % 12 || 12}${suffix}`;
+  }
+
+  function fmtHourRange(start, end) {
+    if (start === end) return fmtHourLabel(start);
+    return `${fmtHourLabel(start)}-${fmtHourLabel(end + 1)}`;
+  }
+
+  function renderRainGraph(probs, nowHour) {
+    const n = 24, W = 240, H = 44, baseY = 44, maxH = 38, slot = W / n, barW = 6;
+    let bars = "";
+    let peak = 0, peakHour = 0;
+
+    for (let i = 0; i < n; i++) {
+      const raw = Number(probs[i]);
+      const p = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+      if (p > peak) { peak = p; peakHour = i; }
+      const h = p <= 0 ? 1 : Math.max(2, Math.round((p / 100) * maxH));
+      const x = i * slot + 2;
+      let fill;
+      if (i === nowHour) fill = "#f6c945";
+      else if (i < nowHour) fill = p >= 40 ? "#357087" : "#263f4a";
+      else if (p >= 50) fill = "#9fe4ff";
+      else if (p >= 20) fill = "#62bfe8";
+      else fill = "#33617a";
+      bars += `<rect x="${x}" y="${baseY - h}" width="${barW}" height="${h}" fill="${fill}"/>`;
+    }
+
+    rainGraphEl.innerHTML =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" ` +
+      `aria-label="Hourly chance of precipitation today, peaking at ${peak}% around ${fmtHourLabel(peakHour)}">` +
+      `<rect x="0" y="${baseY - 1}" width="${W}" height="1" fill="#1d3a42"/>${bars}</svg>` +
+      `<div class="rain-axis"><span>12A</span><span>6A</span><span>12P</span><span>6P</span><span>12A</span></div>`;
+  }
+
+  function renderRainSummary(probs, nowHour, precipIn) {
+    const vals = Array.from({ length: 24 }, (_, i) => {
+      const v = Number(probs[i]);
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+    });
+    const maxAll = Math.max(...vals, 0);
+    const total = Number.isFinite(precipIn) ? precipIn : 0;
+
+    if (total < 0.005 && maxAll < 10) {
+      rainSummaryEl.textContent = "DRY ALL DAY";
+      rainSummaryEl.dataset.mode = "dry";
+      return;
+    }
+
+    let maxFuture = 0;
+    for (let i = nowHour; i < vals.length; i++) maxFuture = Math.max(maxFuture, vals[i]);
+    if (maxFuture < 10) {
+      rainSummaryEl.textContent = "DRY REST OF DAY";
+      rainSummaryEl.dataset.mode = "dry";
+      return;
+    }
+
+    const threshold = Math.max(25, Math.min(60, maxFuture * 0.5));
+    let start = -1, end = -1;
+    for (let i = nowHour; i < vals.length; i++) {
+      if (vals[i] >= threshold) {
+        if (start < 0) start = i;
+        end = i;
+      }
+    }
+    if (start < 0) {
+      let peakH = nowHour, peak = -1;
+      for (let i = nowHour; i < vals.length; i++) {
+        if (vals[i] > peak) { peak = vals[i]; peakH = i; }
+      }
+      start = end = peakH;
+    }
+
+    const likely = maxFuture >= 50;
+    rainSummaryEl.textContent = `${likely ? "RAIN LIKELY" : "RAIN CHANCE"} ${fmtHourRange(start, end)}`;
+    rainSummaryEl.dataset.mode = likely ? "likely" : "chance";
+  }
+
   function renderWeather(data) {
     const current = data && data.current;
     if (!current || !Number.isFinite(Number(current.temperature_2m))) return;
+
     const tempF = Number(current.temperature_2m);
-    const tempC = (tempF - 32) * 5 / 9;
+    const tempC = ((tempF - 32) * 5) / 9;
+    const meta = weatherMeta(current.weather_code);
+
     weatherFEl.textContent = `${Math.round(tempF)}\u00b0F`;
     weatherCEl.textContent = `${Math.round(tempC)}\u00b0C`;
     weatherIconEl.innerHTML = weatherSvg(current.weather_code, current.is_day);
+    weatherCondEl.textContent = meta.label;
+    weatherCondEl.dataset.kind = meta.kind;
+
+    const daily = data.daily || {};
+    const hi = numberAt(daily.temperature_2m_max, 0);
+    const lo = numberAt(daily.temperature_2m_min, 0);
+    weatherHighEl.textContent = Number.isFinite(hi) ? `${Math.round(hi)}\u00b0` : "--";
+    weatherLowEl.textContent = Number.isFinite(lo) ? `${Math.round(lo)}\u00b0` : "--";
+
+    const feelsF = Number(current.apparent_temperature);
+    const showFeels = Number.isFinite(feelsF) && Math.round(feelsF) !== Math.round(tempF);
+    weatherFeelsEl.textContent = showFeels ? `FEELS ${Math.round(feelsF)}\u00b0` : "";
+    weatherFeelsEl.hidden = !showFeels;
+
+    const precipIn = numberAt(daily.precipitation_sum, 0);
+    weatherPrecipEl.textContent = Number.isFinite(precipIn)
+      ? `${precipIn >= 0.005 ? precipIn.toFixed(2) : "0.00"} in`
+      : "--";
+
+    const hourly = data.hourly || {};
+    let probs = Array.isArray(hourly.precipitation_probability)
+      ? hourly.precipitation_probability.slice(0, 24).map((v) => (Number.isFinite(Number(v)) ? Number(v) : 0))
+      : null;
+    if (!probs && Array.isArray(hourly.precipitation)) {
+      const amounts = hourly.precipitation.slice(0, 24).map((v) => Math.max(0, Number(v) || 0));
+      const peak = Math.max(...amounts, 0);
+      probs = peak > 0 ? amounts.map((a) => Math.round((a / peak) * 100)) : amounts.map(() => 0);
+    }
+    if (probs && probs.length) {
+      const nowHour = new Date().getHours();
+      renderRainGraph(probs, nowHour);
+      renderRainSummary(probs, nowHour, precipIn);
+    }
+
     weatherEl.hidden = false;
   }
 
@@ -400,8 +624,10 @@
     const url =
       "https://api.open-meteo.com/v1/forecast" +
       `?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}` +
-      "&current=temperature_2m,weather_code,is_day" +
-      "&temperature_unit=fahrenheit&timezone=auto";
+      "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
+      "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code" +
+      "&hourly=precipitation_probability,precipitation" +
+      "&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=1";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
 
@@ -413,7 +639,7 @@
       weatherFetchedAt = Date.now();
     } catch (err) {
       if (window.console) console.warn("Weather fetch failed:", err);
-      // Keep the last temperature if there was one; try again next poll.
+      // Keep the last weather if there was one; try again next poll.
       weatherFetchedAt = Date.now() - (refreshMinutes * 60000) + 60000;
     } finally {
       clearTimeout(timer);
@@ -427,14 +653,14 @@
 
   tickClock();
   renderStatus();
-  renderTimes();
+  renderDepartures();
 
   setInterval(() => {
     tickClock();
-    renderTimes();
+    renderDepartures();
   }, 1000);
 
-  if (rows.length) loadSchedule();
+  if (streams.length) loadSchedule();
   loadWeather();
 
   setInterval(() => {
@@ -445,7 +671,7 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       tickClock();
-      renderTimes();
+      renderDepartures();
       loadSchedule();
       loadWeather();
     }
