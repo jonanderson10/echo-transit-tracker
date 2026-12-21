@@ -409,17 +409,17 @@ body {
    following bus #2. The next departure cell is right-justified (so single-
    and double-digit numbers align on their right edge next to "min", like the
    reference board), while the two following times are left-justified on
-   fixed vertical lines. The grid's right edge lands on the board's right
-   content margin. Track widths include the internal right gaps: 1.4u after
-   the next cell, 2.2u after following bus #1. The live icon is out of flow
-   so it never shifts the unit or columns. */
+   fixed vertical lines. Each later column is 6.2u wide (enough for a 3-digit
+   number, which gets a slightly smaller font when present); 1.4u gaps follow
+   the next cell and following bus #1, and the grid ends on the right content
+   margin. The live icon is out of flow so it never shifts the unit/columns. */
 .eta {
-  flex: 0 0 calc(var(--u) * 28 * var(--row-scale));
+  flex: 0 0 calc(var(--u) * 29.2 * var(--row-scale));
   display: grid;
   grid-template-columns:
     calc(var(--u) * 15.4 * var(--row-scale))
-    calc(var(--u) * 7.4 * var(--row-scale))
-    calc(var(--u) * 5.2 * var(--row-scale));
+    calc(var(--u) * 7.6 * var(--row-scale))
+    calc(var(--u) * 6.2 * var(--row-scale));
   align-items: baseline;
 }
 
@@ -450,6 +450,8 @@ body {
   font-size: 1.06em;
   letter-spacing: 0.01em;
 }
+
+.next-num.is-wide { font-size: 0.8em; }
 
 .dep.is-sched .next-wrap {
   color: var(--amber-soft);
@@ -506,11 +508,14 @@ body {
 .later[hidden] { display: none; }
 
 .later-2 {
-  padding-right: calc(var(--u) * 2.2 * var(--row-scale));
+  padding-right: calc(var(--u) * 1.4 * var(--row-scale));
   text-align: left;
 }
 
 .later-3 { text-align: left; }
+
+/* 3-digit waits (100+ min) run narrower so they stay inside their column. */
+.later.is-wide { font-size: 0.5em; }
 
 .later-2.is-rt    { color: #48c98a; text-shadow: 0 0 0.22em rgba(105, 240, 160, 0.16); }
 .later-3.is-rt    { color: #2f8a64; }

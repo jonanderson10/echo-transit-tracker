@@ -119,6 +119,8 @@ Notes:
 
 - `followingShown: 2` is how many later buses for the same route + direction
   appear after the next one (1–3 works; the reference uses 2).
+- 3-digit waiting times (100+ min) get a slightly smaller font (`is-wide`) so
+  they stay inside their fixed columns instead of spilling past the margin.
 - Every stream is fetched with its own small request
   (`/schedule/{routeId,stopId}?limit=10`), so each row has its own next three
   buses for that direction. Requests are sent sequentially with a short gap and

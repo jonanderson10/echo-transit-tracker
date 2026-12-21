@@ -317,6 +317,7 @@
       if (!next) {
         el.classList.add("is-empty");
         views.nextNumEl.textContent = "--";
+        views.nextNumEl.classList.remove("is-wide");
         views.unitEl.hidden = true;
         views.laterEls.forEach((laterEl, k) => {
           laterEl.hidden = k !== 0;
@@ -341,6 +342,7 @@
         views.nextNumEl.textContent = String(mins);
         views.unitEl.hidden = false;
       }
+      views.nextNumEl.classList.toggle("is-wide", /^\d{3,}$/.test(views.nextNumEl.textContent));
       views.signalEl.hidden = !live;
 
       // Following buses: relative minutes from now, in dimmer colors.
@@ -355,11 +357,12 @@
         }
         const m = Math.max(0, Math.floor((later.t * 1000 - nowMs) / 60000));
         laterMinutes.push(m);
+        const text = String(m);
         laterEl.hidden = false;
-        laterEl.textContent = String(m);
+        laterEl.textContent = text;
         laterEl.className = `later later-${k + 2} ${
           later.trip.isRealtime ? "is-rt" : "is-sched"
-        }`;
+        }${text.length >= 3 ? " is-wide" : ""}`;
       });
 
       const laterText = laterMinutes.length ? `, then ${laterMinutes.join(" and ")} min` : "";
