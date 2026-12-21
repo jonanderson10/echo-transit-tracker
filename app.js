@@ -3,12 +3,14 @@
  * -------------------------
  * Reads window.TRANSIT_CONFIG from config.js.
  *
- * Rolling departure board: every route+direction listed in cfg.rows feeds a
- * single pool of upcoming trips; the soonest `departuresShown` are displayed
- * (subway-board style, both directions, nothing pinned to a fixed row).
+ * Departure board: every route+direction listed in cfg.rows is a row, ordered
+ * by its next arrival. Each row shows the next bus big, a tiny two-arc signal
+ * icon only when that arrival is real-time (never for timetable-only), and the
+ * following `followingShown` buses for that same direction as dimmer
+ * relative-minute numbers (reference board style: "8 min ~~ 18 28").
  *
  * Live arrivals come from the Eastside Urbanism Transit Tracker API:
- *   GET https://tt.horner.tj/schedule/{routeId,stopId;...}?limit=10
+ *   GET https://tt.horner.tj/schedule/{routeId,stopId}?limit=10  (one per row)
  * That endpoint is CORS-enabled, so this page needs no server or API key.
  *
  * Weather comes from Open-Meteo (also CORS-enabled, no API key): current
@@ -24,7 +26,7 @@
       title: "Transit",
       locationLabel: "",
       timeMode: "arrival",
-      departuresShown: 3,
+      followingShown: 2,
       refreshSeconds: 20,
       weather: { enabled: false },
       rows: []
@@ -33,9 +35,9 @@
   );
 
   const streams = Array.isArray(cfg.rows) ? cfg.rows.filter(Boolean) : [];
-  const departuresShown = Math.max(
+  const followingShown = Math.max(
     1,
-    Math.min(6, Math.floor(Number(cfg.departuresShown != null ? cfg.departuresShown : cfg.timesShown) || 3))
+    Math.min(3, Math.floor(Number(cfg.followingShown != null ? cfg.followingShown : 2) || 2))
   );
   const refreshMs = Math.max(8, Number(cfg.refreshSeconds) || 20) * 1000;
   const apiBase = String(cfg.apiBase || "https://tt.horner.tj").replace(/\/+$/, "");
@@ -64,23 +66,42 @@
   const weatherPrecipEl = $("weather-precip");
   const rainSummaryEl = $("rain-summary");
   const rainGraphEl = $("rain-graph");
+  const weatherAqiEl = $("weather-aqi");
+  const weatherAqiTagEl = $("weather-aqi-tag");
+  const weatherUvEl = $("weather-uv");
+  const weatherUvTagEl = $("weather-uv-tag");
 
   if (cfg.locationLabel) locationLabelEl.textContent = String(cfg.locationLabel).toUpperCase();
 
-  // Rows shrink a little only if someone configures more than 3 departures.
+  // Four rows fit at full size; shrink only if more streams are configured.
   document.documentElement.style.setProperty(
     "--row-scale",
-    Math.min(1, 3 / Math.max(3, departuresShown)).toFixed(3)
+    Math.min(1, 4 / Math.max(4, streams.length)).toFixed(3)
   );
 
   // ---------------------------------------------------------------------------
-  // DOM setup
+  // DOM setup: one row per route + direction
   // ---------------------------------------------------------------------------
 
-  const depViews = [];
-  for (let i = 0; i < departuresShown; i++) {
+  // Tiny two-arc live signal icon (two nested pixel arcs opening down-left).
+  const SIGNAL_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 8" aria-hidden="true">' +
+    rects(
+      [
+        [0, 0, 1, 1], [1, 0, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1], [4, 2, 1, 1],
+        [5, 3, 1, 1], [6, 4, 1, 1], [7, 5, 1, 1], [8, 6, 1, 1]
+      ],
+      "currentColor"
+    ) +
+    rects(
+      [[0, 4, 1, 1], [1, 4, 1, 1], [2, 5, 1, 1], [3, 6, 1, 1], [4, 6, 1, 1]],
+      "currentColor"
+    ) +
+    "</svg>";
+
+  const depViews = streams.map((row, index) => {
     const el = document.createElement("div");
-    el.className = "dep";
+    el.className = "dep is-empty";
 
     const routeEl = document.createElement("span");
     routeEl.className = "route";
@@ -91,28 +112,61 @@
     const etaEl = document.createElement("span");
     etaEl.className = "eta";
 
+    // "8 [two-arc icon] min"
+    const nextEl = document.createElement("span");
+    nextEl.className = "next-wrap";
+    const nextNumEl = document.createElement("span");
+    nextNumEl.className = "next-num";
     const signalEl = document.createElement("span");
     signalEl.className = "signal";
     signalEl.setAttribute("aria-hidden", "true");
-    for (let b = 0; b < 4; b++) signalEl.appendChild(document.createElement("i"));
-
-    const nextEl = document.createElement("span");
-    nextEl.className = "time-next";
-    const nextNumEl = document.createElement("span");
-    nextNumEl.className = "next-num";
+    signalEl.innerHTML = SIGNAL_SVG;
+    signalEl.hidden = true;
     const unitEl = document.createElement("span");
     unitEl.className = "unit";
     unitEl.textContent = "min";
-    nextEl.append(nextNumEl, unitEl);
+    nextEl.append(nextNumEl, signalEl, unitEl);
+
+    // Following buses for the same direction, as dimmer relative minutes.
+    const laterEls = [];
+    for (let k = 0; k < followingShown; k++) {
+      const laterEl = document.createElement("span");
+      laterEl.className = `later later-${k + 2}`;
+      laterEl.hidden = true;
+      laterEls.push(laterEl);
+    }
 
     const clockEl = document.createElement("span");
     clockEl.className = "dep-time";
 
-    etaEl.append(signalEl, nextEl, clockEl);
+    etaEl.append(nextEl, ...laterEls, clockEl);
     el.append(routeEl, destEl, etaEl);
     departuresEl.appendChild(el);
 
-    depViews.push({ el, routeEl, destEl, nextEl, nextNumEl, unitEl, clockEl, sig: "" });
+    return {
+      row,
+      index,
+      el,
+      routeEl,
+      destEl,
+      nextEl,
+      nextNumEl,
+      signalEl,
+      unitEl,
+      laterEls,
+      clockEl,
+      trips: [],
+      loaded: false,
+      failed: false,
+      sig: ""
+    };
+  });
+
+  if (!depViews.length) {
+    const note = document.createElement("div");
+    note.className = "dep is-empty no-routes";
+    note.textContent = "NO ROUTES CONFIGURED";
+    departuresEl.appendChild(note);
   }
 
   // ---------------------------------------------------------------------------
@@ -170,94 +224,109 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Rolling departures
+  // Departures: one row per route + direction, sorted by next arrival
   // ---------------------------------------------------------------------------
 
-  let rawTrips = [];
   let loadedOnce = false;
   let lastUpdate = null;
   let lastError = false;
 
-  const streamMatchers = streams.map((row) => ({
-    row,
-    needle: row.headsignIncludes ? String(row.headsignIncludes).toLowerCase() : ""
-  }));
-
-  function findStream(trip) {
-    for (const m of streamMatchers) {
-      const row = m.row;
-      if (trip.routeId !== row.routeId || trip.stopId !== row.stopId) continue;
-      if (m.needle && !String(trip.headsign || "").toLowerCase().includes(m.needle)) continue;
-      return row;
-    }
-    return null;
-  }
-
-  function upcomingDepartures() {
+  function streamUpcoming(view, nowSec) {
+    const row = view.row;
+    const needle = row.headsignIncludes ? String(row.headsignIncludes).toLowerCase() : "";
     const seen = new Set();
     const out = [];
-    for (const trip of rawTrips) {
+    for (const trip of view.trips) {
+      if (!trip) continue;
+      if (trip.routeId !== row.routeId || trip.stopId !== row.stopId) continue;
+      if (needle && !String(trip.headsign || "").toLowerCase().includes(needle)) continue;
       const t = tripTime(trip);
-      if (!(t > 0)) continue;
-      const stream = findStream(trip);
-      if (!stream) continue;
+      if (!(t > 0) || t < nowSec - 45) continue;
       if (trip.tripId) {
         if (seen.has(trip.tripId)) continue;
         seen.add(trip.tripId);
       }
-      out.push({ trip, stream, t });
+      out.push({ trip, t });
     }
     out.sort((a, b) => a.t - b.t);
     return out;
   }
 
-  function emptyMessage() {
-    if (!loadedOnce && !lastError) return "CONNECTING...";
-    if (!loadedOnce && lastError) return "LIVE ARRIVALS UNAVAILABLE";
-    return "NO MORE DEPARTURES";
+  function streamEmptyMessage(view) {
+    if (!view.loaded && view.failed) return "UNAVAILABLE";
+    if (!view.loaded) return "CONNECTING...";
+    return "NO MORE BUSES";
   }
 
   function renderDepartures() {
     const nowMs = Date.now();
     const nowSec = nowMs / 1000;
-    const upcoming = upcomingDepartures().filter((d) => d.t >= nowSec - 45);
-    const shown = upcoming.slice(0, departuresShown);
 
-    depViews.forEach((views, i) => {
-      const item = shown[i];
-      if (!item) {
-        views.el.classList.add("is-empty");
-        views.el.classList.remove("is-live", "is-sched", "is-due");
-        views.routeEl.textContent = "";
-        views.destEl.textContent = i === 0 ? emptyMessage() : "";
-        views.nextNumEl.textContent = "";
-        views.unitEl.hidden = true;
-        views.clockEl.textContent = "";
-        views.el.removeAttribute("aria-label");
-        return;
-      }
+    // Pick each stream's next bus plus its following `followingShown` buses.
+    const entries = depViews.map((view) => ({
+      view,
+      upcoming: streamUpcoming(view, nowSec).slice(0, 1 + followingShown)
+    }));
 
-      const { trip, stream, t } = item;
-      const live = !!trip.isRealtime;
-      const mins = Math.floor((t * 1000 - nowMs) / 60000);
-      const due = mins <= 0;
+    // Rows are ordered by next arrival; rows without upcoming buses go last.
+    const ordered = entries.slice().sort((a, b) => {
+      const ta = a.upcoming.length ? a.upcoming[0].t : Infinity;
+      const tb = b.upcoming.length ? b.upcoming[0].t : Infinity;
+      if (ta !== tb) return ta - tb;
+      return a.view.index - b.view.index;
+    });
 
-      views.el.classList.remove("is-empty");
-      views.el.classList.toggle("is-live", live);
-      views.el.classList.toggle("is-sched", !live);
-      views.el.classList.toggle("is-due", due);
+    const orderKey = ordered.map((e) => e.view.index).join(",");
+    if (orderKey !== renderDepartures._orderKey) {
+      renderDepartures._orderKey = orderKey;
+      for (const e of ordered) departuresEl.appendChild(e.view.el);
+    }
 
-      const label = stream.routeLabel || shortRouteName(trip.routeName) || "?";
-      const color = normalizeColor(stream.routeColor) || normalizeColor(trip.routeColor) || "#f6c945";
+    for (const { view: views, upcoming } of ordered) {
+      const el = views.el;
+      const next = upcoming[0];
+
+      // Route badge + destination come from config (trip data as fallback).
+      const firstTrip = next && next.trip;
+      const label = views.row.routeLabel || shortRouteName(firstTrip && firstTrip.routeName) || "?";
+      const color =
+        normalizeColor(views.row.routeColor) ||
+        normalizeColor(firstTrip && firstTrip.routeColor) ||
+        "#f6c945";
       const sig = `${label}|${color}`;
       if (views.sig !== sig) {
         views.sig = sig;
         views.routeEl.textContent = label;
         views.routeEl.style.color = color;
       }
+      views.destEl.textContent = views.row.label || (firstTrip && firstTrip.headsign) || "";
 
-      const dest = stream.label || trip.headsign || trip.stopName || "";
-      views.destEl.textContent = dest;
+      // Reset per-row state. The signal icon is hidden unless the next bus is
+      // live-tracked — never shown for timetable-only arrivals.
+      el.classList.remove("is-empty", "is-live", "is-sched", "is-due");
+      views.signalEl.hidden = true;
+      views.unitEl.hidden = false;
+
+      if (!next) {
+        el.classList.add("is-empty");
+        views.nextNumEl.textContent = "--";
+        views.unitEl.hidden = true;
+        views.clockEl.textContent = "";
+        views.laterEls.forEach((laterEl, k) => {
+          laterEl.hidden = k !== 0;
+          laterEl.className = "later later-2";
+          laterEl.textContent = k === 0 ? streamEmptyMessage(views) : "";
+        });
+        el.removeAttribute("aria-label");
+        return;
+      }
+
+      const live = !!next.trip.isRealtime;
+      const mins = Math.floor((next.t * 1000 - nowMs) / 60000);
+      const due = mins <= 0;
+
+      el.classList.add(live ? "is-live" : "is-sched");
+      if (due) el.classList.add("is-due");
 
       if (due) {
         views.nextNumEl.textContent = "DUE";
@@ -266,12 +335,35 @@
         views.nextNumEl.textContent = String(mins);
         views.unitEl.hidden = false;
       }
-      views.clockEl.textContent = formatTime12(t);
-      views.el.setAttribute(
+      views.signalEl.hidden = !live;
+
+      // Following buses: relative minutes from now, in dimmer colors.
+      const laterMinutes = [];
+      views.laterEls.forEach((laterEl, k) => {
+        const later = upcoming[k + 1];
+        if (!later) {
+          laterEl.hidden = true;
+          laterEl.textContent = "";
+          laterEl.className = `later later-${k + 2}`;
+          return;
+        }
+        const m = Math.max(0, Math.floor((later.t * 1000 - nowMs) / 60000));
+        laterMinutes.push(m);
+        laterEl.hidden = false;
+        laterEl.textContent = String(m);
+        laterEl.className = `later later-${k + 2}`;
+      });
+
+      views.clockEl.textContent = formatTime12(next.t);
+
+      const laterText = laterMinutes.length ? `, then ${laterMinutes.join(" and ")} min` : "";
+      el.setAttribute(
         "aria-label",
-        `Route ${label} to ${dest}, ${due ? "due now" : mins + (mins === 1 ? " minute" : " minutes")}, ${live ? "real-time" : "scheduled"}`
+        `Route ${label} to ${views.destEl.textContent}, ${
+          due ? "due now" : mins + (mins === 1 ? " minute" : " minutes")
+        }${live ? " real-time" : " scheduled"}${laterText}`
       );
-    });
+    }
   }
 
   function renderStatus() {
@@ -292,15 +384,14 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Live schedule (one request for every route+direction stream)
+  // Live schedule (one small request per route+direction row)
   // ---------------------------------------------------------------------------
 
   let scheduleInFlight = false;
 
   async function loadSchedule() {
-    if (scheduleInFlight || !streams.length) return;
-    const pairs = Array.from(new Set(streams.map(pairKey).filter(Boolean))).join(";");
-    if (!pairs) {
+    if (scheduleInFlight || !depViews.length) return;
+    if (!depViews.some((view) => pairKey(view.row))) {
       lastError = true;
       renderStatus();
       return;
@@ -310,29 +401,49 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
 
-    try {
-      // The public API caps `limit` at 10 trips per request; the 10 soonest
-      // across all streams is plenty to fill a 3-departure board.
-      const res = await fetch(`${apiBase}/schedule/${pairs}?limit=10`, {
-        cache: "no-store",
-        signal: controller.signal
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      rawTrips = Array.isArray(data && data.trips) ? data.trips : [];
+    let ok = 0;
+    await Promise.all(
+      depViews.map(async (view) => {
+        const key = pairKey(view.row);
+        if (!key) {
+          view.failed = true;
+          return;
+        }
+        try {
+          // Each row needs its own next few buses for that direction. The
+          // public API caps `limit` at 10 trips per request, plenty here.
+          const res = await fetch(`${apiBase}/schedule/${key}?limit=10`, {
+            cache: "no-store",
+            signal: controller.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          view.trips = Array.isArray(data && data.trips) ? data.trips : [];
+          view.loaded = true;
+          view.failed = false;
+          ok++;
+        } catch (err) {
+          view.failed = true;
+          if (window.console) console.warn(`Transit fetch failed for ${key}:`, err);
+        }
+      })
+    );
 
+    clearTimeout(timer);
+    scheduleInFlight = false;
+
+    // Only mark the board offline when every row failed; a single failed row
+    // keeps its last known trips until they age out.
+    if (ok > 0) {
       loadedOnce = true;
       lastUpdate = new Date();
       lastError = false;
-    } catch (err) {
+    } else {
       lastError = true;
-      if (window.console) console.warn("Transit fetch failed:", err);
-    } finally {
-      clearTimeout(timer);
-      scheduleInFlight = false;
-      renderDepartures();
-      renderStatus();
     }
+
+    renderDepartures();
+    renderStatus();
   }
 
   // ---------------------------------------------------------------------------
@@ -613,6 +724,55 @@
     weatherEl.hidden = false;
   }
 
+  // AQI (US EPA scale) and UV index come from the Open-Meteo Air Quality API.
+  function aqiMeta(v) {
+    if (v <= 50) return ["GOOD", "good"];
+    if (v <= 100) return ["MODERATE", "moderate"];
+    if (v <= 150) return ["SENSITIVE", "usg"];
+    if (v <= 200) return ["UNHEALTHY", "unhealthy"];
+    if (v <= 300) return ["VERY HIGH", "very"];
+    return ["HAZARDOUS", "hazardous"];
+  }
+
+  function uvMeta(v) {
+    if (v <= 2) return ["LOW", "low"];
+    if (v <= 5) return ["MODERATE", "moderate"];
+    if (v <= 7) return ["HIGH", "high"];
+    if (v <= 10) return ["VERY HIGH", "veryhigh"];
+    return ["EXTREME", "extreme"];
+  }
+
+  function renderAirQuality(data) {
+    const current = data && data.current;
+    if (!current) return;
+
+    const aqi = Number(current.us_aqi);
+    if (Number.isFinite(aqi)) {
+      const value = Math.round(aqi);
+      const [label, level] = aqiMeta(value);
+      weatherAqiEl.textContent = String(value);
+      weatherAqiEl.dataset.level = level;
+      weatherAqiTagEl.textContent = label;
+    } else {
+      weatherAqiEl.textContent = "--";
+      delete weatherAqiEl.dataset.level;
+      weatherAqiTagEl.textContent = "";
+    }
+
+    const uv = Number(current.uv_index);
+    if (Number.isFinite(uv)) {
+      const value = Math.round(uv);
+      const [label, level] = uvMeta(value);
+      weatherUvEl.textContent = String(value);
+      weatherUvEl.dataset.level = level;
+      weatherUvTagEl.textContent = label;
+    } else {
+      weatherUvEl.textContent = "--";
+      delete weatherUvEl.dataset.level;
+      weatherUvTagEl.textContent = "";
+    }
+  }
+
   async function loadWeather() {
     if (!weatherEnabled || weatherInFlight) return;
     const refreshMinutes = Math.max(5, Number(wcfg.refreshMinutes) || 15);
@@ -628,6 +788,10 @@
       "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code" +
       "&hourly=precipitation_probability,precipitation" +
       "&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=1";
+    const airUrl =
+      "https://air-quality-api.open-meteo.com/v1/air-quality" +
+      `?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}` +
+      "&current=us_aqi,uv_index&timezone=auto";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
 
@@ -636,6 +800,16 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       renderWeather(data);
+
+      // AQI/UV is a bonus: keep the last values if this extra call fails.
+      try {
+        const airRes = await fetch(airUrl, { cache: "no-store", signal: controller.signal });
+        if (!airRes.ok) throw new Error(`HTTP ${airRes.status}`);
+        renderAirQuality(await airRes.json());
+      } catch (err) {
+        if (window.console) console.warn("Air quality fetch failed:", err);
+      }
+
       weatherFetchedAt = Date.now();
     } catch (err) {
       if (window.console) console.warn("Weather fetch failed:", err);

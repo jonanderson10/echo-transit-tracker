@@ -321,9 +321,12 @@ with a reload).
 
 ### Configure your routes
 
-The board is a rolling **next 3 departures** board for **Boston St & Queen Anne Ave N**:
-Routes 4 and 13 in **both directions**, each at its nearest stop to that corner, merged
-and sorted by arrival time. To change routes/stops, run:
+The board has one row per route + direction for **Boston St & Queen Anne Ave N**:
+Route 4 Downtown (`3930`), Route 4 Seattle Pacific (`4370`), Route 13 Downtown
+(`4500`) and Route 13 Seattle Pacific (`4490`). Each row shows the next bus big
+(with the two-arc live icon only when real-time) and the following two buses for
+that direction as dimmer relative minutes; rows reorder by next arrival. Weather
+also shows AQI and UV index (Open-Meteo). To change stops, run:
 
 ```sh
 cd ~/echo-transit-tracker

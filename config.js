@@ -1,10 +1,17 @@
 /*
  * Transit display configuration
  * -----------------------------
- * Rolling "next departures" board for one corner: the soonest buses across
- * every route + direction listed in `rows`, merged and sorted by arrival
- * time. Nothing is pinned to a fixed row; when a bus passes, the next one
- * rolls in.
+ * Departure board for one corner. Every route + direction listed in `rows`
+ * is one stream, always visible as a row:
+ *
+ *   - rows are ordered by their next arrival, so whichever direction has the
+ *     soonest bus sits on top (they reorder as buses pass);
+ *   - each row shows its next bus big, with a tiny two-arc real-time signal
+ *     icon when that arrival is based on live vehicle data (no icon when it
+ *     is timetable-only);
+ *   - the following `followingShown` buses for that same route+direction are
+ *     shown after it as dimmer relative-minute numbers (like the reference
+ *     transit board:  "8 min ~~ 18 28").
  *
  * Stop/route IDs come from the Eastside Urbanism Transit Tracker API
  * (https://tt.horner.tj). To look up stops near another address:
@@ -15,7 +22,7 @@
  *   routeId          route ID, e.g. "st:1_100219"
  *   stopId           stop ID,  e.g. "st:1_3930"
  *   label            destination shown next to the route number
- *   routeLabel       route number shown at left (default: route name)
+ *   routeLabel       route number shown at left (defaults to route name)
  *   routeColor       optional hex color; defaults to the API's route color
  *   headsignIncludes optional case-insensitive filter, e.g. "Downtown"
  */
@@ -31,17 +38,19 @@ window.TRANSIT_CONFIG = {
   // "arrival" or "departure"
   timeMode: "arrival",
 
-  // How many of the soonest departures (across all rows combined) to show.
-  // The board re-sorts itself as buses pass: the next 3 buses either way.
-  departuresShown: 3,
+  // How many later buses to show after the next one on each row (1-3).
+  // The reference board shows 2:  "8 min ~~ 18 28".
+  followingShown: 2,
 
   // How often to re-fetch live arrivals. Don't go below 15; the public API
-  // allows 60 requests/minute and 10 requests/second per client.
+  // allows 60 requests/minute and 10 requests/second per client. Each row
+  // makes one small request per refresh (4 rows = 12 requests/minute at 20 s).
   refreshSeconds: 20,
 
-  // Weather (Open-Meteo, no API key, CORS enabled): current conditions,
-  // high/low, feels-like, today's total precipitation and an hourly
-  // chance-of-precipitation graph. Set enabled: false to hide it.
+  // Weather (Open-Meteo forecast + air-quality APIs, no key, CORS enabled):
+  // current conditions, high/low, feels-like, today's total precipitation,
+  // hourly chance-of-precipitation graph, AQI (US AQI) and UV index.
+  // Set enabled: false to hide it.
   weather: {
     enabled: true,
     latitude: 47.63832,
@@ -70,7 +79,7 @@ window.TRANSIT_CONFIG = {
     },
     {
       routeId: "st:1_100028",   // Route 13 (Seattle Pacific University - Downtown)
-      stopId: "st:1_3920",      // Queen Anne Ave N & W McGraw St (one block north)
+      stopId: "st:1_4500",      // Queen Anne Ave N & W Crockett St (one block south, downtown side)
       label: "Downtown",
       routeLabel: "13",
       routeColor: "FDB71A",
