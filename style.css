@@ -410,13 +410,22 @@ body {
   color: var(--white);
 }
 
-/* Fixed-width ETA column so every row's next-departure minutes start at the
-   same horizontal position (left-justified to one vertical line). */
+/* Fixed-width three-column ETA grid: next departure, following bus #1 and
+   following bus #2. Every row's columns start at the same x positions, and the
+   grid's right edge sits on the board's right content margin. */
 .eta {
-  flex: 0 0 calc(var(--u) * 35 * var(--row-scale));
-  display: flex;
+  flex: 0 0 calc(var(--u) * 28.9 * var(--row-scale));
+  display: grid;
+  grid-template-columns:
+    calc(var(--u) * 16.2 * var(--row-scale))
+    calc(var(--u) * 5.2 * var(--row-scale))
+    calc(var(--u) * 5.2 * var(--row-scale));
+  column-gap: calc(var(--u) * 1.15 * var(--row-scale));
   align-items: baseline;
-  justify-content: flex-start;
+}
+
+.dep.is-empty .eta {
+  display: flex;
   gap: calc(var(--u) * 1.05 * var(--row-scale));
 }
 
