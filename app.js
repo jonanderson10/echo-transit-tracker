@@ -866,7 +866,6 @@
   if (refreshBtnEl) {
     refreshBtnEl.addEventListener("click", () => {
       refreshBtnEl.disabled = true;
-      refreshBtnEl.textContent = "REFRESHING";
       const url = new URL(window.location.href);
       url.searchParams.set("refresh", String(Date.now()));
       window.location.replace(url.toString());

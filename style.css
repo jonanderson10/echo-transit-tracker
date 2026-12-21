@@ -589,31 +589,43 @@ body {
 
 #refresh-btn {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin-left: auto;
-  padding: calc(var(--u) * 0.34) calc(var(--u) * 0.72);
-  border: 1px solid rgba(127, 233, 224, 0.22);
-  border-radius: calc(var(--u) * 0.24);
-  background: rgba(14, 35, 42, 0.55);
-  color: var(--gray);
-  font: inherit;
-  font-size: calc(var(--u) * 1.42);
-  line-height: 1;
-  letter-spacing: 0.1em;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.45);
+  border: 0;
+  background: none;
+  color: #7fa3ab;
+  line-height: 0;
   cursor: none;
   -webkit-appearance: none;
   appearance: none;
   touch-action: manipulation;
 }
 
+.refresh-icon {
+  display: block;
+  width: calc(var(--u) * 2.25);
+  height: calc(var(--u) * 2.25);
+  shape-rendering: crispEdges;
+}
+
 #refresh-btn:active {
   color: var(--amber);
-  border-color: rgba(246, 201, 69, 0.55);
-  background: rgba(246, 201, 69, 0.12);
 }
 
 #refresh-btn:disabled {
   color: var(--amber);
-  opacity: 0.75;
+  opacity: 0.85;
+}
+
+#refresh-btn[disabled] .refresh-icon {
+  animation: refreshSpin 0.9s steps(4) infinite;
+}
+
+@keyframes refreshSpin {
+  to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

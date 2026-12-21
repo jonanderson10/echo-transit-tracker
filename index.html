@@ -6,7 +6,16 @@
   <meta name="theme-color" content="#04090c">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Transit</title>
-  <link rel="stylesheet" href="style.css">
+  <!-- On a manual refresh (?refresh=timestamp), version CSS/JS URLs too so the
+       browser and GitHub Pages CDN cannot serve stale code from cache. -->
+  <script>
+    (function () {
+      var m = /[?&]refresh=([^&]+)/.exec(window.location.search);
+      var q = m ? "?v=" + encodeURIComponent(m[1]) : "";
+      window.__transitAssetQuery = q;
+      document.write('<link rel="stylesheet" href="style.css' + q + '">');
+    })();
+  </script>
 </head>
 <body>
   <main id="board">
@@ -72,12 +81,40 @@
       <span id="live-label">CONNECTING</span>
       <span class="sep" id="updated-sep" hidden>&#183;</span>
       <span id="updated-label"></span>
-      <button id="refresh-btn" type="button" aria-label="Refresh dashboard">REFRESH</button>
+      <button id="refresh-btn" type="button" aria-label="Refresh dashboard" title="Refresh">
+        <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" viewBox="1 1 12 12" shape-rendering="crispEdges" aria-hidden="true">
+          <g fill="currentColor">
+            <rect x="5" y="2" width="4" height="1"/>
+            <rect x="3" y="3" width="9" height="1"/>
+            <rect x="3" y="4" width="2" height="1"/><rect x="9" y="4" width="3" height="1"/>
+            <rect x="2" y="5" width="2" height="1"/><rect x="8" y="5" width="4" height="1"/>
+            <rect x="2" y="6" width="2" height="1"/><rect x="8" y="6" width="3" height="1"/>
+            <rect x="2" y="7" width="2" height="1"/>
+            <rect x="2" y="8" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/>
+            <rect x="3" y="9" width="2" height="1"/><rect x="9" y="9" width="2" height="1"/>
+            <rect x="4" y="10" width="6" height="1"/>
+            <rect x="6" y="11" width="3" height="1"/>
+          </g>
+        </svg>
+      </button>
     </footer>
   </main>
 
   <noscript>This page needs JavaScript enabled.</noscript>
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script>
+    (function () {
+      var q = window.__transitAssetQuery || "";
+      function load(src) {
+        return new Promise(function (resolve) {
+          var s = document.createElement("script");
+          s.src = src + q;
+          s.onload = resolve;
+          s.onerror = resolve;
+          document.body.appendChild(s);
+        });
+      }
+      load("config.js").then(function () { return load("app.js"); });
+    })();
+  </script>
 </body>
 </html>
