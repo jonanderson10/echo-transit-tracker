@@ -582,6 +582,35 @@ body {
 
 #board.offline #live-label { color: #ff9a94; }
 
+#refresh-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: calc(var(--u) * 0.34) calc(var(--u) * 0.72);
+  border: 1px solid rgba(127, 233, 224, 0.22);
+  border-radius: calc(var(--u) * 0.24);
+  background: rgba(14, 35, 42, 0.55);
+  color: var(--gray);
+  font: inherit;
+  font-size: calc(var(--u) * 1.42);
+  line-height: 1;
+  letter-spacing: 0.1em;
+  cursor: none;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+}
+
+#refresh-btn:active {
+  color: var(--amber);
+  border-color: rgba(246, 201, 69, 0.55);
+  background: rgba(246, 201, 69, 0.12);
+}
+
+#refresh-btn:disabled {
+  color: var(--amber);
+  opacity: 0.75;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #live-dot { animation: none; }
 }

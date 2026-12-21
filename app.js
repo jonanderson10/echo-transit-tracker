@@ -57,6 +57,7 @@
   const liveLabelEl = $("live-label");
   const updatedLabelEl = $("updated-label");
   const updatedSepEl = $("updated-sep");
+  const refreshBtnEl = $("refresh-btn");
   const weatherEl = $("weather");
   const weatherIconEl = $("weather-icon");
   const weatherFEl = $("weather-f");
@@ -856,6 +857,18 @@
   tickClock();
   renderStatus();
   renderDepartures();
+
+  // Footer REFRESH button: tap to hard-reload the page (and bust the HTML
+  // cache via a timestamp query) so new deploys and fresh data appear at once.
+  if (refreshBtnEl) {
+    refreshBtnEl.addEventListener("click", () => {
+      refreshBtnEl.disabled = true;
+      refreshBtnEl.textContent = "REFRESHING";
+      const url = new URL(window.location.href);
+      url.searchParams.set("refresh", String(Date.now()));
+      window.location.replace(url.toString());
+    });
+  }
 
   setInterval(() => {
     tickClock();
