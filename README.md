@@ -7,8 +7,8 @@ server-side code: the page calls public CORS-enabled APIs directly.
 Live at **<https://jonanderson10.github.io/echo-transit-tracker/>**.
 
 Current setup: a departure board for **Boston St & Queen Anne Ave N**, Upper
-Queen Anne, Seattle. One row per route + direction for Routes 4 and 13 in
-**both directions** at the four stops the user tracks:
+Queen Anne, Seattle. Route + direction streams for Routes 4 and 13 in **both
+directions** at the four stops the user tracks:
 
 | Stop | Route / direction |
 | --- | --- |
@@ -17,19 +17,23 @@ Queen Anne, Seattle. One row per route + direction for Routes 4 and 13 in
 | `st:1_4500` Queen Anne Ave N & W Crockett St | 13 → Downtown |
 | `st:1_4490` Queen Anne Ave N & Crockett St | 13 → Seattle Pacific |
 
-Each row shows its **next bus big** as relative minutes, with a tiny **two-arc
-signal icon** at the top-right of the number **only when that arrival is based
-on live vehicle data** (no icon for timetable-only). After it, the **following
-two buses for that same route + direction** appear as relative-minute numbers
-in progressively dimmer shades (reference board style: `8 min ~~~~ 18 28`).
-Rows are ordered by their next arrival, so the direction with the soonest bus
-sits on top and rows reorder as buses pass.
+The **three streams with the soonest next bus** are shown as rows, ordered by
+next arrival and reordering as buses pass (the 4th is hidden until its next bus
+moves into the top three). Each row shows its **next bus big** as relative
+minutes — no absolute clock time — with the next-departure numbers of all rows
+left-justified to the same vertical line. A tiny **two-arc signal icon** sits
+at the top-right of the number **only when that arrival is based on live
+vehicle data** (no icon for timetable-only). After it, the **following two
+buses for that same route + direction** appear as relative-minute numbers in
+progressively dimmer shades (reference board style: `8 min ~~~~ 18 28`). Every
+departure's minutes are colored by **that departure's own status**: green
+shades when real-time, amber shades when timetable-only.
 
 Weather in the top-right shows current conditions (pixel icon, °F/°C, label),
-today's high/low and feels-like, **AQI (US AQI + category) and UV index**,
-today's predicted total precipitation, and an hourly chance-of-precipitation
-graph with a plain-language summary (or a `DRY ALL DAY` / `DRY REST OF DAY`
-state).
+today's high/low and feels-like, **AQI (US AQI + category) and UV index**
+(AQI aligned under H/L, UV aligned under FEELS), today's predicted total
+precipitation, and an hourly chance-of-precipitation graph with a
+plain-language summary (or a `DRY ALL DAY` / `DRY REST OF DAY` state).
 
 ## Files
 
@@ -50,12 +54,12 @@ state).
 | --- | --- |
 | Yellow | Route numbers, clock, current temperature |
 | White | Destinations |
-| Green + two-arc signal icon | Next bus is real-time (live vehicle tracking); LIVE dot |
-| Amber, no icon | Next bus is scheduled-only (timetable, no live vehicle yet) |
-| Dimmer greens / ambers | The following two buses for that direction, stepping down in shade (second brighter, third dimmer) |
+| Green + two-arc signal icon | Any departure is real-time (live vehicle tracking); LIVE dot |
+| Amber, no icon | Departure is scheduled-only (timetable, no live vehicle yet) |
+| Dimmer greens / ambers | The following two buses for that direction, each in its **own** status color, stepping down in shade (second brighter, third dimmer) |
 | Red | DUE now (live) / offline |
 | Sky blue | Precipitation total, chance-of-rain graph, rain summary |
-| Gray | Date, departure clock times, `min`, updated time, secondary labels |
+| Gray | Date, `min`, updated time, secondary labels |
 
 The API does not expose scheduled-vs-predicted times or delay minutes, so
 "late" cannot be calculated. Green therefore means **real-time tracked**, amber
@@ -113,17 +117,21 @@ Notes:
 
 - `followingShown: 2` is how many later buses for the same route + direction
   appear after the next one (1–3 works; the reference uses 2).
-- Every row is fetched with its own small request
+- Every stream is fetched with its own small request
   (`/schedule/{routeId,stopId}?limit=10`), so each row has its own next three
-  buses for that direction. Four rows = 4 requests every 20 s (12/min; API
-  allows 60/min and 10/sec).
-- Rows are re-sorted by the next bus's arrival time across all configured
-  rows; rows with no upcoming buses drop to the bottom.
+  buses for that direction. Requests are sent sequentially with a short gap and
+  refreshed every 45 s (~5.3 requests/minute for 4 streams). If the API answers
+  `429`, the page pauses schedule requests for `Retry-After` (or 2 minutes) and
+  keeps the last known trips until it resumes.
+- Streams are re-sorted by the next bus's arrival time across all configured
+  rows; only the soonest 3 streams are shown, and streams with no upcoming
+  buses drop to the bottom.
 - Use one stop per route + direction: the same bus appears at paired stops
   20–50 s apart, so multiple stops for the same direction would duplicate it.
 - The signal icon is shown only when the next bus's `isRealtime` flag is true.
   It is never shown for timetable-only arrivals. Following buses show only
-  numbers (no icon).
+  numbers (no icon), each colored green if that later trip is real-time or
+  amber if it is timetable-only.
 - `headsignIncludes` is how you pick a direction when both directions share a
   stop ID. Use a word that only appears in the headsign you want.
 - Weather is Open-Meteo, refreshed every 15 minutes. AQI (US AQI) and UV index
@@ -154,5 +162,6 @@ small web server on your LAN. See [`ROOT-GUIDE.md`](ROOT-GUIDE.md).
   @ahmetb's post.
 
 The APIs are community services; be considerate. Don't set the refresh
-interval below 15 seconds, and don't open dozens of copies of the page in
-parallel.
+interval below 30 seconds, and don't open dozens of copies of the page in
+parallel. The transit feed can return `429 Too Many Requests` if reloaded
+repeatedly; the page backs off automatically when that happens.

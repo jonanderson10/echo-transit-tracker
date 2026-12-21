@@ -198,6 +198,16 @@ body {
 #weather-cond[data-kind="snow"]  { color: #e2f5fd; }
 #weather-cond[data-kind="storm"] { color: #ffd27a; }
 
+/* Two-column meta block: H/L + AQI on the left, FEELS + UV on the right.
+   FEELS and UV share column 2, so they are left-justified to the same line. */
+.weather-meta {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-items: baseline;
+  column-gap: calc(var(--u) * 0.78);
+  row-gap: calc(var(--u) * 0.5);
+}
+
 .weather-hilo {
   display: flex;
   align-items: baseline;
@@ -222,11 +232,10 @@ body {
 
 .feels[hidden] { display: none; }
 
-/* AQI + UV index row (Open-Meteo Air Quality API) */
+/* AQI + UV index cells (Open-Meteo Air Quality API) */
 .weather-air {
   display: flex;
   align-items: baseline;
-  gap: calc(var(--u) * 1.15);
   font-size: calc(var(--u) * 1.62);
   line-height: 1;
   letter-spacing: 0.02em;
@@ -367,6 +376,8 @@ body {
   margin: calc(var(--u) * 0.35) 0 calc(var(--u) * 0.45);
 }
 
+.dep[hidden] { display: none; }
+
 .dep {
   display: flex;
   align-items: baseline;
@@ -399,12 +410,14 @@ body {
   color: var(--white);
 }
 
+/* Fixed-width ETA column so every row's next-departure minutes start at the
+   same horizontal position (left-justified to one vertical line). */
 .eta {
-  flex: 0 0 auto;
+  flex: 0 0 calc(var(--u) * 35 * var(--row-scale));
   display: flex;
   align-items: baseline;
+  justify-content: flex-start;
   gap: calc(var(--u) * 1.05 * var(--row-scale));
-  margin-left: auto;
 }
 
 /* Next departure: big minutes + superscript two-arc live icon + "min" */
@@ -436,11 +449,11 @@ body {
   align-self: flex-start;
   display: inline-block;
   flex: 0 0 auto;
-  width: calc(var(--u) * 1.65 * var(--row-scale));
-  height: calc(var(--u) * 1.48 * var(--row-scale));
-  margin-top: calc(var(--u) * 0.1 * var(--row-scale));
+  width: calc(var(--u) * 2.05 * var(--row-scale));
+  height: calc(var(--u) * 2.05 * var(--row-scale));
+  margin-top: calc(var(--u) * -0.4 * var(--row-scale));
   color: var(--green);
-  filter: drop-shadow(0 0 0.26u rgba(105, 240, 160, 0.45));
+  filter: drop-shadow(0 0 0.28u rgba(105, 240, 160, 0.4));
 }
 
 .signal[hidden] { display: none; }
@@ -449,8 +462,7 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  fill: currentColor;
-  shape-rendering: crispEdges;
+  overflow: visible;
 }
 
 .next-wrap .unit {
@@ -462,8 +474,9 @@ body {
 
 .next-wrap .unit[hidden] { display: none; }
 
-/* Following buses for the same direction: relative minutes, each step in a
-   dimmer shade of the row's realtime (green) or scheduled (amber) color. */
+/* Following buses for the same direction: relative minutes, each colored by
+   THAT departure's own status (real-time green / timetable-only amber), with
+   each later position stepping down to a dimmer shade. */
 .later {
   font-size: 0.64em;
   letter-spacing: 0.01em;
@@ -472,20 +485,12 @@ body {
 
 .later[hidden] { display: none; }
 
-.dep.is-live .later-2    { color: #48c98a; text-shadow: 0 0 0.22em rgba(105, 240, 160, 0.16); }
-.dep.is-live .later-3    { color: #2f8a64; }
-.dep.is-live .later-4    { color: #276c50; }
-.dep.is-sched .later-2   { color: #c99b3b; text-shadow: 0 0 0.18em rgba(230, 178, 80, 0.12); }
-.dep.is-sched .later-3   { color: #8c6c2e; }
-.dep.is-sched .later-4   { color: #6b5324; }
-
-.dep-time {
-  flex: 0 0 calc(var(--u) * 10.2 * var(--row-scale));
-  text-align: right;
-  font-size: 0.42em;
-  letter-spacing: 0.03em;
-  color: var(--gray);
-}
+.later-2.is-rt    { color: #48c98a; text-shadow: 0 0 0.22em rgba(105, 240, 160, 0.16); }
+.later-3.is-rt    { color: #2f8a64; }
+.later-4.is-rt    { color: #276c50; }
+.later-2.is-sched { color: #c99b3b; text-shadow: 0 0 0.18em rgba(230, 178, 80, 0.12); }
+.later-3.is-sched { color: #8c6c2e; }
+.later-4.is-sched { color: #6b5324; }
 
 .dep.is-empty .route,
 .dep.is-empty .dest { opacity: 0.45; }

@@ -3,11 +3,13 @@
  * -------------------------
  * Reads window.TRANSIT_CONFIG from config.js.
  *
- * Departure board: every route+direction listed in cfg.rows is a row, ordered
- * by its next arrival. Each row shows the next bus big, a tiny two-arc signal
- * icon only when that arrival is real-time (never for timetable-only), and the
- * following `followingShown` buses for that same direction as dimmer
- * relative-minute numbers (reference board style: "8 min ~~ 18 28").
+ * Departure board: every route+direction listed in cfg.rows is a stream; the
+ * three with the soonest next arrival are shown as rows. Each row shows the
+ * next bus big, a tiny two-arc signal icon only when that arrival is real-time
+ * (never for timetable-only), and the following `followingShown` buses for that
+ * same direction as dimmer relative-minute numbers (reference board style:
+ * "8 min ~~ 18 28"). Each departure's minute number is colored by that
+ * departure's own real-time vs timetable-only status.
  *
  * Live arrivals come from the Eastside Urbanism Transit Tracker API:
  *   GET https://tt.horner.tj/schedule/{routeId,stopId}?limit=10  (one per row)
@@ -27,7 +29,7 @@
       locationLabel: "",
       timeMode: "arrival",
       followingShown: 2,
-      refreshSeconds: 20,
+      refreshSeconds: 45,
       weather: { enabled: false },
       rows: []
     },
@@ -39,7 +41,8 @@
     1,
     Math.min(3, Math.floor(Number(cfg.followingShown != null ? cfg.followingShown : 2) || 2))
   );
-  const refreshMs = Math.max(8, Number(cfg.refreshSeconds) || 20) * 1000;
+  const maxRows = 3;
+  const refreshMs = Math.max(30, Number(cfg.refreshSeconds) || 45) * 1000;
   const apiBase = String(cfg.apiBase || "https://tt.horner.tj").replace(/\/+$/, "");
   const timeMode = cfg.timeMode === "departure" ? "departure" : "arrival";
 
@@ -73,31 +76,22 @@
 
   if (cfg.locationLabel) locationLabelEl.textContent = String(cfg.locationLabel).toUpperCase();
 
-  // Four rows fit at full size; shrink only if more streams are configured.
-  document.documentElement.style.setProperty(
-    "--row-scale",
-    Math.min(1, 4 / Math.max(4, streams.length)).toFixed(3)
-  );
+  // Up to three rows are shown; keep full size for any configured stream count.
+  document.documentElement.style.setProperty("--row-scale", "1");
 
   // ---------------------------------------------------------------------------
   // DOM setup: one row per route + direction
   // ---------------------------------------------------------------------------
 
-  // Tiny two-arc live signal icon (two nested pixel arcs opening down-left).
+  // Tiny two-arc live signal icon: two nested quarter-circle arcs opening
+  // toward the bottom-left, like the radio-wave glyph beside the reference
+  // board's arrival minutes.
   const SIGNAL_SVG =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 8" aria-hidden="true">' +
-    rects(
-      [
-        [0, 0, 1, 1], [1, 0, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1], [4, 2, 1, 1],
-        [5, 3, 1, 1], [6, 4, 1, 1], [7, 5, 1, 1], [8, 6, 1, 1]
-      ],
-      "currentColor"
-    ) +
-    rects(
-      [[0, 4, 1, 1], [1, 4, 1, 1], [2, 5, 1, 1], [3, 6, 1, 1], [4, 6, 1, 1]],
-      "currentColor"
-    ) +
-    "</svg>";
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round">' +
+    '<path d="M 4.5 5.5 A 15 15 0 0 1 19.5 20.5"/>' +
+    '<path d="M 4.5 11.5 A 9 9 0 0 1 13.5 20.5"/>' +
+    "</g></svg>";
 
   const depViews = streams.map((row, index) => {
     const el = document.createElement("div");
@@ -136,10 +130,7 @@
       laterEls.push(laterEl);
     }
 
-    const clockEl = document.createElement("span");
-    clockEl.className = "dep-time";
-
-    etaEl.append(nextEl, ...laterEls, clockEl);
+    etaEl.append(nextEl, ...laterEls);
     el.append(routeEl, destEl, etaEl);
     departuresEl.appendChild(el);
 
@@ -154,7 +145,6 @@
       signalEl,
       unitEl,
       laterEls,
-      clockEl,
       trips: [],
       loaded: false,
       failed: false,
@@ -276,13 +266,19 @@
       return a.view.index - b.view.index;
     });
 
-    const orderKey = ordered.map((e) => e.view.index).join(",");
+    // Only the `maxRows` lines with the soonest next buses are shown.
+    const shown = ordered.slice(0, maxRows);
+    const hiddenViews = ordered.slice(maxRows);
+    for (const e of hiddenViews) e.view.el.hidden = true;
+
+    const orderKey = shown.map((e) => e.view.index).join(",");
     if (orderKey !== renderDepartures._orderKey) {
       renderDepartures._orderKey = orderKey;
-      for (const e of ordered) departuresEl.appendChild(e.view.el);
+      for (const e of shown) departuresEl.appendChild(e.view.el);
     }
 
-    for (const { view: views, upcoming } of ordered) {
+    for (const { view: views, upcoming } of shown) {
+      views.el.hidden = false;
       const el = views.el;
       const next = upcoming[0];
 
@@ -311,7 +307,6 @@
         el.classList.add("is-empty");
         views.nextNumEl.textContent = "--";
         views.unitEl.hidden = true;
-        views.clockEl.textContent = "";
         views.laterEls.forEach((laterEl, k) => {
           laterEl.hidden = k !== 0;
           laterEl.className = "later later-2";
@@ -351,10 +346,10 @@
         laterMinutes.push(m);
         laterEl.hidden = false;
         laterEl.textContent = String(m);
-        laterEl.className = `later later-${k + 2}`;
+        laterEl.className = `later later-${k + 2} ${
+          later.trip.isRealtime ? "is-rt" : "is-sched"
+        }`;
       });
-
-      views.clockEl.textContent = formatTime12(next.t);
 
       const laterText = laterMinutes.length ? `, then ${laterMinutes.join(" and ")} min` : "";
       el.setAttribute(
@@ -388,6 +383,8 @@
   // ---------------------------------------------------------------------------
 
   let scheduleInFlight = false;
+  let lastScheduleAttempt = 0;
+  let throttleUntil = 0;
 
   async function loadSchedule() {
     if (scheduleInFlight || !depViews.length) return;
@@ -397,37 +394,58 @@
       return;
     }
 
+    const now = Date.now();
+    // Respect 429 cooldown and avoid extra requests from visibility/online
+    // events firing right after a regular poll.
+    if (now < throttleUntil) return;
+    if (lastScheduleAttempt && now - lastScheduleAttempt < 8000) return;
+    lastScheduleAttempt = now;
+
     scheduleInFlight = true;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 15000);
 
     let ok = 0;
-    await Promise.all(
-      depViews.map(async (view) => {
-        const key = pairKey(view.row);
-        if (!key) {
-          view.failed = true;
-          return;
+    let throttled = false;
+
+    // Fetch streams one at a time with a short gap so we never send a burst.
+    for (let i = 0; i < depViews.length; i++) {
+      if (throttled) break;
+      const view = depViews[i];
+      const key = pairKey(view.row);
+      if (!key) {
+        view.failed = true;
+        continue;
+      }
+      try {
+        // Each stream needs its own next few buses for that direction. The
+        // public API caps `limit` at 10 trips per request, plenty here.
+        const res = await fetch(`${apiBase}/schedule/${key}?limit=10`, {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        if (res.status === 429) {
+          // Back off politely. Use Retry-After when provided, else 2 minutes.
+          const retryAfter = Number(res.headers.get("retry-after"));
+          const waitSec = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 120;
+          throttleUntil = Math.max(throttleUntil, Date.now() + waitSec * 1000);
+          throttled = true;
+          throw new Error("HTTP 429 (throttled)");
         }
-        try {
-          // Each row needs its own next few buses for that direction. The
-          // public API caps `limit` at 10 trips per request, plenty here.
-          const res = await fetch(`${apiBase}/schedule/${key}?limit=10`, {
-            cache: "no-store",
-            signal: controller.signal
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          view.trips = Array.isArray(data && data.trips) ? data.trips : [];
-          view.loaded = true;
-          view.failed = false;
-          ok++;
-        } catch (err) {
-          view.failed = true;
-          if (window.console) console.warn(`Transit fetch failed for ${key}:`, err);
-        }
-      })
-    );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        view.trips = Array.isArray(data && data.trips) ? data.trips : [];
+        view.loaded = true;
+        view.failed = false;
+        ok++;
+      } catch (err) {
+        view.failed = true;
+        if (window.console) console.warn(`Transit fetch failed for ${key}:`, err);
+      }
+      if (!throttled && i < depViews.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
+    }
 
     clearTimeout(timer);
     scheduleInFlight = false;

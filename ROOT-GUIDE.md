@@ -321,12 +321,15 @@ with a reload).
 
 ### Configure your routes
 
-The board has one row per route + direction for **Boston St & Queen Anne Ave N**:
-Route 4 Downtown (`3930`), Route 4 Seattle Pacific (`4370`), Route 13 Downtown
-(`4500`) and Route 13 Seattle Pacific (`4490`). Each row shows the next bus big
-(with the two-arc live icon only when real-time) and the following two buses for
-that direction as dimmer relative minutes; rows reorder by next arrival. Weather
-also shows AQI and UV index (Open-Meteo). To change stops, run:
+The board tracks four route + direction streams for **Boston St & Queen Anne
+Ave N**: Route 4 Downtown (`3930`), Route 4 Seattle Pacific (`4370`), Route 13
+Downtown (`4500`) and Route 13 Seattle Pacific (`4490`). Only the three streams
+with the soonest next bus are shown, reordering as buses pass. Each row shows
+the next bus big (with the two-arc live icon only when real-time) and the
+following two buses for that direction as dimmer relative minutes, each colored
+by that departure's own real-time vs timetable-only status. Weather also shows
+AQI and UV index (Open-Meteo), with UV aligned under FEELS. To change stops,
+run:
 
 ```sh
 cd ~/echo-transit-tracker

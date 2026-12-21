@@ -2,16 +2,19 @@
  * Transit display configuration
  * -----------------------------
  * Departure board for one corner. Every route + direction listed in `rows`
- * is one stream, always visible as a row:
+ * is one stream; the three streams with the soonest next arrivals are shown
+ * as rows (reordering as buses pass):
  *
- *   - rows are ordered by their next arrival, so whichever direction has the
- *     soonest bus sits on top (they reorder as buses pass);
  *   - each row shows its next bus big, with a tiny two-arc real-time signal
  *     icon when that arrival is based on live vehicle data (no icon when it
  *     is timetable-only);
+ *   - the next-departure minutes of all shown rows start at the same x
+ *     position;
  *   - the following `followingShown` buses for that same route+direction are
  *     shown after it as dimmer relative-minute numbers (like the reference
- *     transit board:  "8 min ~~ 18 28").
+ *     transit board:  "8 min ~~ 18 28");
+ *   - every departure's minutes are colored by THAT departure's own status:
+ *     green shades for real-time, amber shades for timetable-only.
  *
  * Stop/route IDs come from the Eastside Urbanism Transit Tracker API
  * (https://tt.horner.tj). To look up stops near another address:
@@ -42,10 +45,11 @@ window.TRANSIT_CONFIG = {
   // The reference board shows 2:  "8 min ~~ 18 28".
   followingShown: 2,
 
-  // How often to re-fetch live arrivals. Don't go below 15; the public API
-  // allows 60 requests/minute and 10 requests/second per client. Each row
-  // makes one small request per refresh (4 rows = 12 requests/minute at 20 s).
-  refreshSeconds: 20,
+  // How often to re-fetch live arrivals. Don't go below 30; the public API is
+  // easy to trip with 429s. Streams are fetched sequentially with a small gap
+  // (4 streams every 45 s = ~5.3 requests/minute) and a 429 pauses requests
+  // for Retry-After (or 2 minutes) before trying again.
+  refreshSeconds: 45,
 
   // Weather (Open-Meteo forecast + air-quality APIs, no key, CORS enabled):
   // current conditions, high/low, feels-like, today's total precipitation,
