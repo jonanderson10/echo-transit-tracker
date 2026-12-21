@@ -412,15 +412,16 @@ body {
 
 /* Fixed-width three-column ETA grid: next departure, following bus #1 and
    following bus #2. Every row's columns start at the same x positions, and the
-   grid's right edge sits on the board's right content margin. */
+   grid's right edge sits on the board's right content margin. Column widths
+   include the internal gaps: 1.15u after the next bus, 2.3u after following
+   bus #1 (a little extra breathing room before the 3rd number). */
 .eta {
-  flex: 0 0 calc(var(--u) * 28.9 * var(--row-scale));
+  flex: 0 0 calc(var(--u) * 30.05 * var(--row-scale));
   display: grid;
   grid-template-columns:
-    calc(var(--u) * 16.2 * var(--row-scale))
-    calc(var(--u) * 5.2 * var(--row-scale))
+    calc(var(--u) * 17.35 * var(--row-scale))
+    calc(var(--u) * 7.5 * var(--row-scale))
     calc(var(--u) * 5.2 * var(--row-scale));
-  column-gap: calc(var(--u) * 1.15 * var(--row-scale));
   align-items: baseline;
 }
 
