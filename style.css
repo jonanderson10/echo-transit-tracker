@@ -383,7 +383,11 @@ body {
 .dep + .dep { border-top: 1px solid rgba(127, 233, 224, 0.065); }
 
 .route {
-  flex: 0 0 calc(var(--u) * 6.5 * var(--row-scale));
+  /* Fixed badge column wide enough for 2-digit routes (e.g. 13) so every
+     row's destination starts on the same vertical line, with clear space
+     after the number. */
+  flex: 0 0 calc(var(--u) * 8 * var(--row-scale));
+  min-width: 0;
   text-align: center;
   font-size: 1.1em;
   letter-spacing: 0.01em;
