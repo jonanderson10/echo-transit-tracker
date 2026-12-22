@@ -325,7 +325,7 @@
           laterEl.textContent = k === 0 ? streamEmptyMessage(views) : "";
         });
         el.removeAttribute("aria-label");
-        return;
+        continue;
       }
 
       const live = !!next.trip.isRealtime;
@@ -337,7 +337,9 @@
 
       if (due) {
         views.nextNumEl.textContent = "DUE";
-        views.unitEl.hidden = true;
+        // Keep the unit element in the layout (CSS hides it visually) so DUE
+        // keeps the same cell width/position as numeric minutes.
+        views.unitEl.hidden = false;
       } else {
         views.nextNumEl.textContent = String(mins);
         views.unitEl.hidden = false;
@@ -856,6 +858,12 @@
   // ---------------------------------------------------------------------------
   // Start
   // ---------------------------------------------------------------------------
+
+  // Kiosks can occasionally register phantom long-presses after waking; never
+  // let the touchscreen select text or open a context menu.
+  document.addEventListener("selectstart", (e) => e.preventDefault());
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.addEventListener("dragstart", (e) => e.preventDefault());
 
   tickClock();
   renderStatus();

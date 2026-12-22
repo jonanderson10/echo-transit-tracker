@@ -59,7 +59,7 @@ plain-language summary (or a `DRY ALL DAY` / `DRY REST OF DAY` state).
 | Green + two-arc signal icon | Any departure is real-time (live vehicle tracking); LIVE dot |
 | Amber, no icon | Departure is scheduled-only (timetable, no live vehicle yet) |
 | Dimmer greens / ambers | The following two buses for that direction, each in its **own** status color, stepping down in shade (second brighter, third dimmer) |
-| Red | DUE now (live) / offline |
+| Red (number + matching live icon) | DUE now (live vehicle) / offline; scheduled-only DUE is amber |
 | Sky blue | Precipitation total, chance-of-rain graph, rain summary |
 | Gray | Date, `min`, updated time, secondary labels |
 

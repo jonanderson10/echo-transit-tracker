@@ -34,7 +34,11 @@
   --row-scale: 1;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
 
 html, body {
   margin: 0;
@@ -453,6 +457,13 @@ body {
 
 .next-num.is-wide { font-size: 0.8em; }
 
+/* DUE is a word, not digits: shrink it to fit the same first-column cell
+   width and align its right edge with the numbers. */
+.dep.is-due .next-wrap .next-num {
+  font-size: 0.68em;
+  letter-spacing: 0.02em;
+}
+
 .dep.is-sched .next-wrap {
   color: var(--amber-soft);
   text-shadow: 0 0 0.3em rgba(230, 178, 80, 0.16);
@@ -461,6 +472,13 @@ body {
 .dep.is-due.is-live .next-wrap {
   color: var(--red);
   text-shadow: 0 0 0.4em rgba(255, 118, 111, 0.34);
+}
+
+.dep.is-due .unit { visibility: hidden; }
+
+.dep.is-due.is-live .signal {
+  color: var(--red);
+  filter: drop-shadow(0 0 0.28u rgba(255, 118, 111, 0.4));
 }
 
 /* Tiny two-arc realtime icon, superscript to the right of the big number.
