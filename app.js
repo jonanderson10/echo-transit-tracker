@@ -3,8 +3,9 @@
  * -------------------------
  * Reads window.TRANSIT_CONFIG from config.js.
  *
- * Departure board: every route+direction listed in cfg.rows is a stream; the
- * three with the soonest next arrival are shown as rows. Each row shows the
+ * Departure board: every route+direction listed in cfg.rows is a stream. Rows
+ * with a `pin` number stay in that slot; remaining rows fill the rest of the
+ * board by soonest next arrival. Each row shows the
  * next bus big, a tiny two-arc signal icon only when that arrival is real-time
  * (never for timetable-only), and the following `followingShown` buses for that
  * same direction as dimmer relative-minute numbers (reference board style:
@@ -66,6 +67,7 @@
   const weatherHighEl = $("weather-high");
   const weatherLowEl = $("weather-low");
   const weatherFeelsEl = $("weather-feels");
+  const weatherMetaEl = document.querySelector(".weather-meta");
   const weatherPrecipEl = $("weather-precip");
   const rainSummaryEl = $("rain-summary");
   const rainGraphEl = $("rain-graph");
@@ -269,11 +271,21 @@
       upcoming: streamUpcoming(view, nowSec).slice(0, 1 + followingShown)
     }));
 
-    // Rows are ordered by next arrival; rows without upcoming buses go last.
+    // Pinned rows stay at their configured slot; all other rows are ordered
+    // by next arrival, with rows without upcoming buses last.
+    const pinOf = (view) => {
+      const p = Number(view.row && view.row.pin);
+      return Number.isFinite(p) && p > 0 ? p : Infinity;
+    };
     const ordered = entries.slice().sort((a, b) => {
-      const ta = a.upcoming.length ? a.upcoming[0].t : Infinity;
-      const tb = b.upcoming.length ? b.upcoming[0].t : Infinity;
-      if (ta !== tb) return ta - tb;
+      const pa = pinOf(a.view);
+      const pb = pinOf(b.view);
+      if (pa !== pb) return pa - pb;
+      if (pa === Infinity) {
+        const ta = a.upcoming.length ? a.upcoming[0].t : Infinity;
+        const tb = b.upcoming.length ? b.upcoming[0].t : Infinity;
+        if (ta !== tb) return ta - tb;
+      }
       return a.view.index - b.view.index;
     });
 
@@ -734,6 +746,7 @@
     const showFeels = Number.isFinite(feelsF) && Math.round(feelsF) !== Math.round(tempF);
     weatherFeelsEl.textContent = showFeels ? `FEELS ${Math.round(feelsF)}\u00b0` : "";
     weatherFeelsEl.hidden = !showFeels;
+    if (weatherMetaEl) weatherMetaEl.classList.toggle("no-feels", !showFeels);
 
     const precipIn = numberAt(daily.precipitation_sum, 0);
     weatherPrecipEl.textContent = Number.isFinite(precipIn)

@@ -124,6 +124,9 @@ body {
 
 #weather {
   display: flex;
+  /* Precipitation graph on the left, conditions block right-aligned in the
+     top-right corner of the board. */
+  flex-direction: row-reverse;
   align-items: flex-start;
   gap: calc(var(--u) * 1.6);
   width: calc(var(--u) * 51.5);
@@ -141,6 +144,7 @@ body {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: calc(var(--u) * 0.55);
 }
 
@@ -168,6 +172,7 @@ body {
 .weather-tempcol {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: calc(var(--u) * 0.38);
   line-height: 1;
 }
@@ -175,6 +180,7 @@ body {
 .weather-temp {
   display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: calc(var(--u) * 0.46);
 }
 
@@ -193,6 +199,7 @@ body {
   font-size: calc(var(--u) * 1.95);
   letter-spacing: 0.04em;
   color: var(--white);
+  text-align: right;
 }
 
 #weather-cond[data-kind="clear"] { color: var(--amber); }
@@ -202,23 +209,32 @@ body {
 #weather-cond[data-kind="snow"]  { color: #e2f5fd; }
 #weather-cond[data-kind="storm"] { color: #ffd27a; }
 
-/* Two-column meta block: H/L + AQI on the left, FEELS + UV on the right.
-   FEELS and UV share column 2, so they are left-justified to the same line. */
+/* Right-aligned two-column meta block inside the conditions corner:
+   H/L + AQI in column 1, FEELS + UV in column 2. Both columns end on the
+   same right edge as the temperature above. Items are placed explicitly so
+   hiding FEELS (when it matches the current temp) never reflows the grid. */
 .weather-meta {
   display: grid;
   grid-template-columns: max-content max-content;
   align-items: baseline;
+  justify-content: end;
+  justify-items: end;
   column-gap: calc(var(--u) * 0.78);
   row-gap: calc(var(--u) * 0.5);
 }
 
 .weather-hilo {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: calc(var(--u) * 0.78);
   font-size: calc(var(--u) * 1.82);
   letter-spacing: 0.02em;
 }
+
+.weather-meta.no-feels .weather-hilo { grid-column: 1 / -1; }
 
 .hilo-k {
   margin-right: 0.2em;
@@ -230,8 +246,11 @@ body {
 .hilo-lo { color: var(--sky-bright); }
 
 .feels {
+  grid-column: 2;
+  grid-row: 1;
   font-size: 0.86em;
   color: var(--gray);
+  text-align: right;
 }
 
 .feels[hidden] { display: none; }
@@ -240,11 +259,15 @@ body {
 .weather-air {
   display: flex;
   align-items: baseline;
+  justify-content: flex-end;
   font-size: calc(var(--u) * 1.62);
   line-height: 1;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
+
+.weather-aqi { grid-column: 1; grid-row: 2; }
+.weather-uv { grid-column: 2; grid-row: 2; }
 
 .air-item {
   display: inline-flex;
@@ -285,8 +308,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 0.32);
-  padding-left: calc(var(--u) * 1.25);
-  border-left: 1px solid rgba(127, 233, 224, 0.10);
+  padding-right: calc(var(--u) * 1.25);
+  border-right: 1px solid rgba(127, 233, 224, 0.10);
   line-height: 1;
 }
 

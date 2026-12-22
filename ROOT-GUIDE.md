@@ -323,12 +323,14 @@ with a reload).
 
 The board tracks four route + direction streams for **Boston St & Queen Anne
 Ave N**: Route 4 Downtown (`3930`), Route 4 Seattle Pacific (`4370`), Route 13
-Downtown (`4500`) and Route 13 Seattle Pacific (`4490`). Only the three streams
-with the soonest next bus are shown, reordering as buses pass. Each row shows
-the next bus big (with the two-arc live icon only when real-time) and the
-following two buses for that direction as dimmer relative minutes, each colored
-by that departure's own real-time vs timetable-only status. Weather also shows
-AQI and UV index (Open-Meteo), with UV aligned under FEELS. To change stops,
+Downtown (`4500`) and Route 13 Seattle Pacific (`4490`). The two Downtown rows
+are permanently pinned as rows 1 and 2 (Route 4, then Route 13), and row 3 is
+the soonest next Seattle Pacific bus from either route, swapping as buses pass.
+Each row shows the next bus big (with the two-arc live icon only when
+real-time) and the following two buses for that direction as dimmer relative
+minutes, each colored by that departure's own real-time vs timetable-only
+status. Weather puts the precipitation graph on the left and right-aligned
+current conditions, AQI and UV index in the top-right corner. To change stops,
 run:
 
 ```sh

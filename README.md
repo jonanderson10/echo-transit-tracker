@@ -17,9 +17,10 @@ directions** at the four stops the user tracks:
 | `st:1_4500` Queen Anne Ave N & W Crockett St | 13 → Downtown |
 | `st:1_4490` Queen Anne Ave N & Crockett St | 13 → Seattle Pacific |
 
-The **three streams with the soonest next bus** are shown as rows, ordered by
-next arrival and reordering as buses pass (the 4th is hidden until its next bus
-moves into the top three). Each row shows its **next bus big** as relative
+The two **Downtown** streams are permanently pinned as rows 1 and 2 (4 → Downtown
+first, 13 → Downtown second). Row 3 is the **soonest next Seattle Pacific bus**
+from either route, swapping as buses pass (the other SPU stream stays hidden).
+Each row shows its **next bus big** as relative
 minutes — no absolute clock time — laid out in a three-column ETA grid: the
 next-departure cell is right-justified (digits align next to `min`), and the
 two following buses are left-justified on fixed vertical lines. Columns line up
@@ -31,11 +32,13 @@ progressively dimmer shades (reference board style: `8 min ~~~~ 18 28`). Every
 departure's minutes are colored by **that departure's own status**: green
 shades when real-time, amber shades when timetable-only.
 
-Weather in the top-right shows current conditions (pixel icon, °F/°C, label),
-today's high/low and feels-like, **AQI (US AQI + category) and UV index**
-(AQI aligned under H/L, UV aligned under FEELS), today's predicted total
-precipitation, and an hourly chance-of-precipitation graph with a
-plain-language summary (or a `DRY ALL DAY` / `DRY REST OF DAY` state).
+The weather card in the top-right puts the **hourly chance-of-precipitation
+graph on the left** (with today's predicted total precipitation and a
+plain-language summary, or a `DRY ALL DAY` / `DRY REST OF DAY` state). On the
+right, in the top-right corner, current conditions are **right-aligned**:
+pixel icon, °F/°C, label, today's high/low and feels-like, and **AQI (US AQI +
+category) and UV index** in right-aligned columns (AQI grouped with H/L, UV
+with FEELS).
 
 ## Files
 
@@ -127,9 +130,10 @@ Notes:
   refreshed every 45 s (~5.3 requests/minute for 4 streams). If the API answers
   `429`, the page pauses schedule requests for `Retry-After` (or 2 minutes) and
   keeps the last known trips until it resumes.
-- Streams are re-sorted by the next bus's arrival time across all configured
-  rows; only the soonest 3 streams are shown, and streams with no upcoming
-  buses drop to the bottom.
+- Add `pin: 1`, `pin: 2`, etc. to a row to keep it permanently in that slot
+  (the two Downtown rows use `pin: 1` and `pin: 2`). Remaining rows are sorted
+  by next bus arrival time to fill the rest of the 3-row board, and rows with
+  no upcoming buses drop to the bottom.
 - Use one stop per route + direction: the same bus appears at paired stops
   20–50 s apart, so multiple stops for the same direction would duplicate it.
 - The signal icon is shown only when the next bus's `isRealtime` flag is true.
@@ -139,8 +143,9 @@ Notes:
 - `headsignIncludes` is how you pick a direction when both directions share a
   stop ID. Use a word that only appears in the headsign you want.
 - Weather is Open-Meteo, refreshed every 15 minutes. AQI (US AQI) and UV index
-  come from Open-Meteo's Air Quality API. Set `weather.enabled: false` to hide
-  the weather panel.
+  come from Open-Meteo's Air Quality API. The precipitation graph sits on the
+  left of the weather card and the conditions block is right-aligned in the
+  top-right corner. Set `weather.enabled: false` to hide the weather panel.
 
 ## Deploying
 
