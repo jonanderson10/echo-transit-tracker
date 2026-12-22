@@ -144,13 +144,15 @@ body {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
+  min-width: calc(var(--u) * 18);
   gap: calc(var(--u) * 0.55);
 }
 
 .weather-now-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: calc(var(--u) * 0.82);
   line-height: 1;
 }
@@ -209,17 +211,18 @@ body {
 #weather-cond[data-kind="snow"]  { color: #e2f5fd; }
 #weather-cond[data-kind="storm"] { color: #ffd27a; }
 
-/* Right-aligned two-column meta block inside the conditions corner:
-   H/L + AQI in column 1, FEELS + UV in column 2. Both columns end on the
-   same right edge as the temperature above. Items are placed explicitly so
-   hiding FEELS (when it matches the current temp) never reflows the grid. */
+/* Two-column meta table spanning the conditions block: H/L + AQI in column 1,
+   FEELS + UV in column 2. Column 1 hugs the left edge, column 2 ends on the
+   right edge, and each column right-aligns its entries. Items are placed
+   explicitly so hiding FEELS (when it matches the current temp) never
+   reflows the grid. */
 .weather-meta {
   display: grid;
   grid-template-columns: max-content max-content;
   align-items: baseline;
-  justify-content: end;
+  justify-content: space-between;
   justify-items: end;
-  column-gap: calc(var(--u) * 0.78);
+  column-gap: calc(var(--u) * 0.9);
   row-gap: calc(var(--u) * 0.5);
 }
 
@@ -248,7 +251,8 @@ body {
 .feels {
   grid-column: 2;
   grid-row: 1;
-  font-size: 0.86em;
+  font-size: calc(var(--u) * 1.62);
+  letter-spacing: 0.02em;
   color: var(--gray);
   text-align: right;
 }
@@ -480,10 +484,11 @@ body {
 
 .next-num.is-wide { font-size: 0.8em; }
 
-/* DUE is a word, not digits: shrink it to fit the same first-column cell
-   width and align its right edge with the numbers. */
+/* DUE is a word, not digits: slightly smaller than the numbers so it reads
+   as the same weight class, right edge locked to the numeric arrivals while
+   its extra width extends left into open space between destination and ETA. */
 .dep.is-due .next-wrap .next-num {
-  font-size: 0.68em;
+  font-size: 0.84em;
   letter-spacing: 0.02em;
 }
 

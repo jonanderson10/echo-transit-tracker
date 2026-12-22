@@ -4,8 +4,9 @@
  * Reads window.TRANSIT_CONFIG from config.js.
  *
  * Departure board: every route+direction listed in cfg.rows is a stream. Rows
- * with a `pin` number stay in that slot; remaining rows fill the rest of the
- * board by soonest next arrival. Each row shows the
+ * with `pinned: true` occupy the top slots (ordered by soonest next arrival
+ * among themselves); remaining rows fill the rest of the board by soonest next
+ * arrival. Each row shows the
  * next bus big, a tiny two-arc signal icon only when that arrival is real-time
  * (never for timetable-only), and the following `followingShown` buses for that
  * same direction as dimmer relative-minute numbers (reference board style:
@@ -271,21 +272,17 @@
       upcoming: streamUpcoming(view, nowSec).slice(0, 1 + followingShown)
     }));
 
-    // Pinned rows stay at their configured slot; all other rows are ordered
-    // by next arrival, with rows without upcoming buses last.
-    const pinOf = (view) => {
-      const p = Number(view.row && view.row.pin);
-      return Number.isFinite(p) && p > 0 ? p : Infinity;
-    };
+    // Pinned rows fill the top slots, ordered by next arrival among themselves
+    // and ahead of all unpinned rows; rows without upcoming buses go last
+    // within their group.
+    const isPinned = (view) => !!(view.row && view.row.pinned);
     const ordered = entries.slice().sort((a, b) => {
-      const pa = pinOf(a.view);
-      const pb = pinOf(b.view);
+      const pa = isPinned(a.view) ? 0 : 1;
+      const pb = isPinned(b.view) ? 0 : 1;
       if (pa !== pb) return pa - pb;
-      if (pa === Infinity) {
-        const ta = a.upcoming.length ? a.upcoming[0].t : Infinity;
-        const tb = b.upcoming.length ? b.upcoming[0].t : Infinity;
-        if (ta !== tb) return ta - tb;
-      }
+      const ta = a.upcoming.length ? a.upcoming[0].t : Infinity;
+      const tb = b.upcoming.length ? b.upcoming[0].t : Infinity;
+      if (ta !== tb) return ta - tb;
       return a.view.index - b.view.index;
     });
 

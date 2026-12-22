@@ -2,8 +2,9 @@
  * Transit display configuration
  * -----------------------------
  * Departure board for one corner. Every route + direction listed in `rows`
- * is one stream. Rows with a `pin` number stay in that position; the
- * remaining rows compete for the last slot(s) by soonest next arrival:
+ * is one stream. Rows with `pinned: true` occupy the top slots (ordered by
+ * soonest next arrival among themselves); the remaining rows compete for the
+ * last slot(s) by soonest next arrival:
  *
  *   - each row shows its next bus big, with a tiny two-arc real-time signal
  *     icon when that arrival is based on live vehicle data (no icon when it
@@ -28,9 +29,10 @@
  *   routeLabel       route number shown at left (defaults to route name)
  *   routeColor       optional hex color; defaults to the API's route color
  *   headsignIncludes optional case-insensitive filter, e.g. "Downtown"
- *   pin              optional 1-based row position; pinned rows always show
- *                    there (e.g. pin: 1 and pin: 2 keep the two Downtown
- *                    routes on top while the 3rd row picks the soonest SPU bus)
+ *   pinned           optional true; pinned rows always fill the top rows in
+ *                    soonest-arrival order (the two Downtown routes stay on
+ *                    top, swapping between rows 1 and 2 as buses pass, while
+ *                    the 3rd row picks the soonest Seattle Pacific bus)
  */
 window.TRANSIT_CONFIG = {
   apiBase: "https://tt.horner.tj",
@@ -72,7 +74,7 @@ window.TRANSIT_CONFIG = {
       routeLabel: "4",
       routeColor: "FDB71A",
       headsignIncludes: "Downtown",
-      pin: 1
+      pinned: true
     },
     {
       routeId: "st:1_100219",   // Route 4 northbound / toward SPU
@@ -89,7 +91,7 @@ window.TRANSIT_CONFIG = {
       routeLabel: "13",
       routeColor: "FDB71A",
       headsignIncludes: "Downtown",
-      pin: 2
+      pinned: true
     },
     {
       routeId: "st:1_100028",   // Route 13 toward SPU

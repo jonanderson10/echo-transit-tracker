@@ -17,10 +17,10 @@ directions** at the four stops the user tracks:
 | `st:1_4500` Queen Anne Ave N & W Crockett St | 13 → Downtown |
 | `st:1_4490` Queen Anne Ave N & Crockett St | 13 → Seattle Pacific |
 
-The two **Downtown** streams are permanently pinned as rows 1 and 2 (4 → Downtown
-first, 13 → Downtown second). Row 3 is the **soonest next Seattle Pacific bus**
-from either route, swapping as buses pass (the other SPU stream stays hidden).
-Each row shows its **next bus big** as relative
+The two **Downtown** streams are permanently pinned to rows 1 and 2, ordered by
+soonest next bus (they swap between rows 1 and 2 as buses pass). Row 3 is the
+**soonest next Seattle Pacific bus** from either route (the other SPU stream
+stays hidden). Each row shows its **next bus big** as relative
 minutes — no absolute clock time — laid out in a three-column ETA grid: the
 next-departure cell is right-justified (digits align next to `min`), and the
 two following buses are left-justified on fixed vertical lines. Columns line up
@@ -34,11 +34,12 @@ shades when real-time, amber shades when timetable-only.
 
 The weather card in the top-right puts the **hourly chance-of-precipitation
 graph on the left** (with today's predicted total precipitation and a
-plain-language summary, or a `DRY ALL DAY` / `DRY REST OF DAY` state). On the
-right, in the top-right corner, current conditions are **right-aligned**:
-pixel icon, °F/°C, label, today's high/low and feels-like, and **AQI (US AQI +
-category) and UV index** in right-aligned columns (AQI grouped with H/L, UV
-with FEELS).
+plain-language summary, or a `DRY ALL DAY` / `DRY REST OF DAY` state). The
+conditions block on the right is a tidy fixed-width column: pixel icon left
+and temperature/condition right-aligned on top, with a **two-column meta table
+below** (H/L + AQI on the left column, FEELS + UV on the right column, both
+right-aligned within their column) covering today's high/low, feels-like, and
+**AQI (US AQI + category) and UV index**.
 
 ## Files
 
@@ -130,10 +131,10 @@ Notes:
   refreshed every 45 s (~5.3 requests/minute for 4 streams). If the API answers
   `429`, the page pauses schedule requests for `Retry-After` (or 2 minutes) and
   keeps the last known trips until it resumes.
-- Add `pin: 1`, `pin: 2`, etc. to a row to keep it permanently in that slot
-  (the two Downtown rows use `pin: 1` and `pin: 2`). Remaining rows are sorted
-  by next bus arrival time to fill the rest of the 3-row board, and rows with
-  no upcoming buses drop to the bottom.
+- Add `pinned: true` to a row to keep it in the top group (the two Downtown
+  rows use this). Pinned rows are ordered among themselves by next bus arrival
+  time; remaining rows fill the rest of the 3-row board by next arrival, and
+  rows with no upcoming buses drop to the bottom of their group.
 - Use one stop per route + direction: the same bus appears at paired stops
   20–50 s apart, so multiple stops for the same direction would duplicate it.
 - The signal icon is shown only when the next bus's `isRealtime` flag is true.
