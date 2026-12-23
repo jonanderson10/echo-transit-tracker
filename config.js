@@ -50,7 +50,7 @@ window.TRANSIT_CONFIG = {
   // How often to re-fetch live arrivals. Don't go below 30; the public API is
   // easy to trip with 429s. Streams are fetched sequentially with a small gap
   // (4 streams every 45 s = ~5.3 requests/minute) and a 429 pauses requests
-  // for Retry-After (or 2 minutes) before trying again.
+  // for Retry-After (or 60 seconds) before trying again.
   refreshSeconds: 45,
 
   // Weather (Open-Meteo forecast + air-quality APIs, no key, CORS enabled):

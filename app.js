@@ -410,6 +410,50 @@
   let scheduleInFlight = false;
   let lastScheduleAttempt = 0;
   let throttleUntil = 0;
+  let nextStreamOffset = 0;
+  let scheduleRetryTimer = null;
+  let quickRetries = 0;
+
+  // Give each HTTP request (including reading its JSON body) its own deadline
+  // so one slow response never aborts the remaining streams in a poll cycle.
+  // Use AbortSignal.timeout when available, with an AbortController fallback
+  // for older Android System WebView builds (e.g. LineageOS 18.1).
+  async function fetchJsonWithTimeout(url, timeoutMs) {
+    const useNative =
+      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function";
+    const controller = useNative ? null : new AbortController();
+    const timer = useNative ? null : setTimeout(() => controller.abort(), timeoutMs);
+    const signal = useNative ? AbortSignal.timeout(timeoutMs) : controller.signal;
+    try {
+      const res = await fetch(url, { cache: "no-store", signal });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.status = res.status;
+        err.headers = res.headers;
+        throw err;
+      }
+      return await res.json();
+    } finally {
+      if (timer != null) clearTimeout(timer);
+    }
+  }
+
+  function orderedStreamIndices() {
+    const n = depViews.length;
+    const rotated = [];
+    for (let k = 0; k < n; k++) {
+      rotated.push((nextStreamOffset + k) % n);
+    }
+    // Always fetch streams that have never loaded ahead of already-loaded ones
+    // so a transient failure or 429 cooldown can never starve unloaded rows.
+    const unloaded = [];
+    const loaded = [];
+    for (const idx of rotated) {
+      if (!depViews[idx].loaded) unloaded.push(idx);
+      else loaded.push(idx);
+    }
+    return unloaded.concat(loaded);
+  }
 
   async function loadSchedule() {
     if (scheduleInFlight || !depViews.length) return;
@@ -420,60 +464,74 @@
     }
 
     const now = Date.now();
+    // Guard against backwards clock jumps (e.g. NTP sync after waking).
+    if (throttleUntil - now > 300000) throttleUntil = now + 60000;
     // Respect 429 cooldown and avoid extra requests from visibility/online
     // events firing right after a regular poll.
     if (now < throttleUntil) return;
-    if (lastScheduleAttempt && now - lastScheduleAttempt < 8000) return;
+    const elapsed = now - lastScheduleAttempt;
+    if (lastScheduleAttempt && elapsed >= 0 && elapsed < 8000) return;
     lastScheduleAttempt = now;
 
-    scheduleInFlight = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    if (scheduleRetryTimer != null) {
+      clearTimeout(scheduleRetryTimer);
+      scheduleRetryTimer = null;
+    }
 
+    scheduleInFlight = true;
     let ok = 0;
     let throttled = false;
 
-    // Fetch streams one at a time with a short gap so we never send a burst.
-    for (let i = 0; i < depViews.length; i++) {
-      if (throttled) break;
-      const view = depViews[i];
-      const key = pairKey(view.row);
-      if (!key) {
-        view.failed = true;
-        continue;
-      }
-      try {
-        // Each stream needs its own next few buses for that direction. The
-        // public API caps `limit` at 10 trips per request, plenty here.
-        const res = await fetch(`${apiBase}/schedule/${key}?limit=10`, {
-          cache: "no-store",
-          signal: controller.signal
-        });
-        if (res.status === 429) {
-          // Back off politely. Use Retry-After when provided, else 2 minutes.
-          const retryAfter = Number(res.headers.get("retry-after"));
-          const waitSec = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 120;
-          throttleUntil = Math.max(throttleUntil, Date.now() + waitSec * 1000);
-          throttled = true;
-          throw new Error("HTTP 429 (throttled)");
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        view.trips = Array.isArray(data && data.trips) ? data.trips : [];
-        view.loaded = true;
-        view.failed = false;
-        ok++;
-      } catch (err) {
-        view.failed = true;
-        if (window.console) console.warn(`Transit fetch failed for ${key}:`, err);
-      }
-      if (!throttled && i < depViews.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-      }
-    }
+    try {
+      const indices = orderedStreamIndices();
 
-    clearTimeout(timer);
-    scheduleInFlight = false;
+      // Fetch streams one at a time with a short gap so we never send a burst.
+      for (let pos = 0; pos < indices.length; pos++) {
+        if (throttled) break;
+        const idx = indices[pos];
+        const view = depViews[idx];
+        const key = pairKey(view.row);
+        if (!key) {
+          view.failed = true;
+          continue;
+        }
+        try {
+          // Each stream needs its own next few buses for that direction. The
+          // public API caps `limit` at 10 trips per request, plenty here.
+          const data = await fetchJsonWithTimeout(
+            `${apiBase}/schedule/${key}?limit=10`,
+            12000
+          );
+          view.trips = Array.isArray(data && data.trips) ? data.trips : [];
+          view.loaded = true;
+          view.failed = false;
+          ok++;
+          renderDepartures();
+        } catch (err) {
+          if (err && err.status === 429) {
+            // Back off politely. Use Retry-After when exposed by CORS, else
+            // 60 s (matching the API's long rate-limit window).
+            const retryAfter = err.headers ? Number(err.headers.get("retry-after")) : NaN;
+            const rawWait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60;
+            const waitSec = Math.max(5, Math.min(300, rawWait));
+            throttleUntil = Math.max(throttleUntil, Date.now() + waitSec * 1000);
+            nextStreamOffset = idx;
+            throttled = true;
+          }
+          view.failed = true;
+          if (window.console) console.warn(`Transit fetch failed for ${key}:`, err);
+        }
+        if (!throttled && pos < indices.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        }
+      }
+
+      if (!throttled) {
+        nextStreamOffset = 0;
+      }
+    } finally {
+      scheduleInFlight = false;
+    }
 
     // Only mark the board offline when every row failed; a single failed row
     // keeps its last known trips until they age out.
@@ -483,6 +541,19 @@
       lastError = false;
     } else {
       lastError = true;
+    }
+
+    const hasUnloadedFailure = depViews.some(
+      (view) => pairKey(view.row) && !view.loaded && view.failed
+    );
+    if (!hasUnloadedFailure) {
+      quickRetries = 0;
+    } else if (!throttled && quickRetries < 2) {
+      quickRetries++;
+      scheduleRetryTimer = setTimeout(() => {
+        scheduleRetryTimer = null;
+        loadSchedule();
+      }, 15000);
     }
 
     renderDepartures();
@@ -820,7 +891,9 @@
   async function loadWeather() {
     if (!weatherEnabled || weatherInFlight) return;
     const refreshMinutes = Math.max(5, Number(wcfg.refreshMinutes) || 15);
-    if (weatherFetchedAt && Date.now() - weatherFetchedAt < refreshMinutes * 60000) return;
+    const now = Date.now();
+    const elapsed = now - weatherFetchedAt;
+    if (weatherFetchedAt && elapsed >= 0 && elapsed < refreshMinutes * 60000) return;
 
     weatherInFlight = true;
     const lat = Number(wcfg.latitude);
@@ -836,20 +909,14 @@
       "https://air-quality-api.open-meteo.com/v1/air-quality" +
       `?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}` +
       "&current=us_aqi,uv_index&timezone=auto";
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
 
     try {
-      const res = await fetch(url, { cache: "no-store", signal: controller.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await fetchJsonWithTimeout(url, 10000);
       renderWeather(data);
 
       // AQI/UV is a bonus: keep the last values if this extra call fails.
       try {
-        const airRes = await fetch(airUrl, { cache: "no-store", signal: controller.signal });
-        if (!airRes.ok) throw new Error(`HTTP ${airRes.status}`);
-        renderAirQuality(await airRes.json());
+        renderAirQuality(await fetchJsonWithTimeout(airUrl, 10000));
       } catch (err) {
         if (window.console) console.warn("Air quality fetch failed:", err);
       }
@@ -860,7 +927,6 @@
       // Keep the last weather if there was one; try again next poll.
       weatherFetchedAt = Date.now() - (refreshMinutes * 60000) + 60000;
     } finally {
-      clearTimeout(timer);
       weatherInFlight = false;
     }
   }
@@ -914,6 +980,7 @@
   });
 
   window.addEventListener("online", () => {
+    quickRetries = 0;
     loadSchedule();
     loadWeather();
   });

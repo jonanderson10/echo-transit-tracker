@@ -129,7 +129,7 @@ Notes:
   (`/schedule/{routeId,stopId}?limit=10`), so each row has its own next three
   buses for that direction. Requests are sent sequentially with a short gap and
   refreshed every 45 s (~5.3 requests/minute for 4 streams). If the API answers
-  `429`, the page pauses schedule requests for `Retry-After` (or 2 minutes) and
+  `429`, the page pauses schedule requests for `Retry-After` (or 60 seconds) and
   keeps the last known trips until it resumes.
 - Add `pinned: true` to a row to keep it in the top group (the two Downtown
   rows use this). Pinned rows are ordered among themselves by next bus arrival
